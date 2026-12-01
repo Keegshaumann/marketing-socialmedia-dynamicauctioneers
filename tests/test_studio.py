@@ -473,6 +473,23 @@ def test_a_pick_stores_only_what_she_placed(app):
     assert state.load(app.db, "DP9001")["photos"] == {"photo2": house.item_id}
 
 
+def test_every_slot_takes_the_photo_she_clicks(app):
+    # Nikki, 1 Dec 2026 (DP2705): Photo 3 kept the photo the studio chose, whatever she clicked.
+    from studio import catalog, render, state
+
+    c = app.login()
+    c.get("/studio/DP9001")
+    photos = catalog.photos(catalog.items(catalog.get("DP9001")))
+    for slot in state.SLOTS:
+        now = render.photo_picks((state.load(app.db, "DP9001") or {}).get("photos") or {}, photos).get(slot)
+        other = next(p.item_id for p in photos if p.item_id != now)
+        r = c.post("/studio/DP9001/pick", data={"slot": slot, "item": other})
+        assert r.status_code == 200
+        assert render.photo_picks(state.load(app.db, "DP9001")["photos"], photos)[slot] == other, slot
+    # Claude's own Photo 3 stays unused, so sets filed before the fix do not all go out of date.
+    assert render.photo_picks({"claude": {"photo3": photos[-1].item_id}}, photos) == render.photo_picks({}, photos)
+
+
 def test_the_photos_sent_to_claude_are_capped_with_the_teams_picks_first():
     from studio import catalog, photopick
 
