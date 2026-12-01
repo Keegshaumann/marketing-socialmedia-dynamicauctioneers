@@ -4,9 +4,6 @@
 @page{size:900pt 1200pt;margin:0}
 html,body{background:var(--orange)}
 .big{font-weight:900;line-height:1}
-.lockup{display:flex;align-items:center;gap:10px}
-.lockup .mark{width:250px;height:166px;overflow:hidden;position:relative}
-.lockup .mark img{position:absolute;left:-6px;top:-10px;width:262px}
 {% endblock %}
 {% block body %}
 {# the side band, words reading upward #}
@@ -45,10 +42,6 @@ html,body{background:var(--orange)}
 
 <div class="abs" style="left:0;top:1298px;width:1200px;height:302px;background:#050505">
   <div class="abs" style="left:58px;top:151px;transform:translate(-50%,-50%) rotate(-90deg);border:3px solid #fff;border-radius:30px;padding:6px 22px;font-weight:700;font-size:24px;white-space:nowrap">REF: {{ ref }}</div>
-  <div class="abs lockup" style="left:150px;top:52px">
-    <div class="mark"><img src="{{ logo('auctioneers-on-dark') }}"></div>
-    <div style="display:flex;flex-direction:column;line-height:1"><span style="font-weight:800;font-size:118px;letter-spacing:.02em">DYNAMIC</span>
-      <span class="goldtext" style="font-weight:600;font-size:56px;letter-spacing:.24em;margin-top:8px">AUCTIONEERS</span></div>
-  </div>
+  <img class="abs" src="{{ long_logo('auctioneers') }}" style="left:150px;top:51px;height:200px">
 </div>
 {% endblock %}

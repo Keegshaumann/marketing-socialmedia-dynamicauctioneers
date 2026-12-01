@@ -80,6 +80,14 @@ class Item:
         """The first folder under the property folder, upper-cased ('MEDIA')."""
         return self.rel.split("/", 1)[0].upper() if "/" in self.rel else ""
 
+    @property
+    def retired(self) -> bool:
+        """Put away by the team, so not the property's current ad or pack: kept in an
+        "Old Ads" (or "Old") folder, or a SOLD banner or reel. Nikki, 1 Dec 2026 (DP2930):
+        the studio counted those as the team's own and would not make new ones."""
+        folders = self.rel.upper().split("/")[:-1]
+        return any(re.match(r"S?OLD\b", f.strip()) for f in folders) or bool(_SOLD.search(self.name))
+
 
 @dataclass
 class Property:
@@ -328,6 +336,8 @@ def documents(all_items: list[Item]) -> dict[str, list[Item]]:
     return kinds
 
 
+_SOLD = re.compile(r"\bSOLD\b", re.I)
+
 KIT = (
     ("forsale_ad", "For sale ad", re.compile(r"FOR\s*SALE\s*AD", re.I)),
     ("auction_ad", "Auction ad", re.compile(r"AUCTION\s*AD", re.I)),
@@ -343,7 +353,7 @@ def kit(all_items: list[Item]) -> dict[str, bool]:
     done = {k: False for k, _, _ in KIT}
     done["infopack"] = False
     for i in all_items:
-        if i.is_folder:
+        if i.is_folder or i.retired:
             continue
         if i.top.startswith("ADVERTISEMENT"):
             for key, _, rx in KIT:

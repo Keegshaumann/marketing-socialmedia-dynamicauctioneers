@@ -1136,7 +1136,7 @@ def test_the_big_photo_ad_is_filed_beside_the_first(auto):
     assert [f.kind for f in render.formats_for("forsale")][:2] == ["ad", "ad2"]
     html = render.html("ad2", render.context(prop, {"features": [{"icon": "bed", "text": "3 BEDROOMS"}]}, {}, "forsale",
                                              lambda i, s: ""))
-    assert "REAL ESTATE" in html and "MAKE US AN OFFER!" in html and "3 BEDROOMS" in html
+    assert render.long_logo("realestate") in html and "MAKE US AN OFFER!" in html and "3 BEDROOMS" in html
 
 
 def test_the_billboard_names_the_day_and_never_counts_as_a_gap(mirror):
@@ -1861,3 +1861,47 @@ def test_a_set_read_before_the_pack_details_gets_them_once(auto, monkeypatch):
     assert auto.reads == ["DP9001"]                         # the documents weren't read again in full
     auto.run()
     assert asked == ["DP9001"]                              # once
+
+
+def test_the_long_logo_is_the_teams_own_artwork(mirror):
+    # Nikki, 1 Dec 2026: the long logo was typed in the studio's font, REAL ESTATE much smaller
+    # than DYNAMIC and not lined up with the D and the dragon.
+    from studio import catalog, facts as F, render
+
+    for kind in ("auctioneers", "realestate"):
+        svg = (render.ASSETS / "logos" / f"long-{kind}-on-dark.svg").read_text()
+        assert "<text" not in svg and "<path" in svg        # the words are the team's drawn letters
+    p = catalog.get("DP9001")
+    items = catalog.items(p)
+    picks = render.photo_picks({}, catalog.photos(items))
+    for mode, word in (("auction", "auctioneers"), ("forsale", "realestate")):
+        ctx = render.context(p, F.blank(), picks, mode, lambda i, s: "")
+        for kind in ("ad2", "board", "billboard", "icon"):
+            if kind == "icon" and mode != "auction":
+                continue
+            markup = render.html(kind, ctx)
+            assert ">DYNAMIC<" not in markup, kind
+            want = word if kind == "ad2" else "auctioneers"
+            assert render.long_logo(want) in markup, (kind, mode)
+
+
+def test_old_and_sold_files_are_not_the_teams_current_ads(mirror):
+    # Nikki, 1 Dec 2026 (DP2930, marketed again at a new price): its old ads sat in
+    # Advertisements/Old Ads beside a SOLD banner and reel, and the studio counted them as
+    # the team's own, so Make would only offer a billboard.
+    from studio import catalog, publish
+
+    for n, rel in enumerate(["Advertisements/Old Ads/DP9001 For Sale Ad.png", "Advertisements/OLD/DP9001 SAIA Banner.png",
+                             "Advertisements/DP9001 Sold Reel.mp4", "Advertisements/DP9001 SOLD Banner.png",
+                             "Advertisements/SOLD/DP9001 Auction Board.pdf", "Info Pack/Old/9001 - INFO PACK.pdf"]):
+        _add_item(mirror.db, rel, f"old{n}")
+    p = catalog.get("DP9001")
+    items = catalog.items(p)
+    kit = catalog.kit(items)
+    assert not (kit["forsale_ad"] or kit["reel"] or kit["board"] or kit["infopack"])
+    assert not {f["item"].item_id for f in publish.team_files(mirror.db, items, p.ref)} & {f"old{n}" for n in range(6)}
+    assert not publish.team_has("DP9001 FOR SALE AD.png", items, set())
+
+    _add_item(mirror.db, "Advertisements/DP9001 For Sale Ad.png", "current")
+    items = catalog.items(p)
+    assert catalog.kit(items)["forsale_ad"] and publish.team_has("DP9001 FOR SALE AD.png", items, set())

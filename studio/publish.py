@@ -42,7 +42,7 @@ from studio.writer import Writer, WriteError, sha
 log = logging.getLogger("studio.publish")
 
 # Bump when a layout changes so every filed set is made again with it.
-RENDER_VERSION = "9"   # 25 Nov 2026: the pack in the info pack guide's order (docs/info-pack-guide.md)
+RENDER_VERSION = "10"  # 1 Dec 2026: the team's own long logo on the board, billboard, icon and ad 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS studio_files (
@@ -273,7 +273,7 @@ def team_has(name: str, items: list[catalog.Item], ours: set[str]) -> bool:
     kind = _kind(name)
     if not kind:
         return False
-    theirs = [i for i in items if not i.is_folder and i.item_id not in ours]
+    theirs = [i for i in items if not i.is_folder and i.item_id not in ours and not i.retired]
     if kind == "qr":
         return any(i.top.startswith("ADVERT") and "QR" in i.name.upper() for i in theirs)
     if kind == "billboard":
@@ -301,7 +301,7 @@ def team_files(db: str, items: list[catalog.Item], ref: str) -> list[dict]:
     ours = {f["item_id"] for f in files(db, ref).values() if f["item_id"]}
     out = []
     for i in items:
-        if i.is_folder or i.item_id in ours or not i.top.startswith(("ADVERT", "INFO PACK")):
+        if i.is_folder or i.item_id in ours or i.retired or not i.top.startswith(("ADVERT", "INFO PACK")):
             continue
         kind = kind_of(i.name)
         if kind and (kind != "infopack" or i.ext == ".pdf"):

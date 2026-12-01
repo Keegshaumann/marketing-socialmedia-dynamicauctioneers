@@ -127,6 +127,15 @@ def logo(which: str) -> str:
     return _LOGOS[which]
 
 
+def long_logo(kind: str) -> str:
+    """auctioneers | realestate: the landscape logo on a dark ground, built from the
+    team's own artwork by scripts/build_long_logos.py (1 Dec 2026)."""
+    key = f"long-{kind}"
+    if key not in _LOGOS:
+        _LOGOS[key] = _data_uri(ASSETS / "logos" / f"long-{kind}-on-dark.svg", "image/svg+xml")
+    return _LOGOS[key]
+
+
 _FONT_CSS: Optional[str] = None
 
 
@@ -221,7 +230,7 @@ def env() -> Environment:
         _env = Environment(loader=FileSystemLoader(str(HERE / "templates")),
                            autoescape=select_autoescape(["html", "j2"]), trim_blocks=True, lstrip_blocks=True)
         _env.filters["nb"] = nb
-        _env.globals.update(icon=icon, logo=logo, font_css=font_css, qr_svg=qr_svg, weekday=weekday)
+        _env.globals.update(icon=icon, logo=logo, long_logo=long_logo, font_css=font_css, qr_svg=qr_svg, weekday=weekday)
     return _env
 
 
