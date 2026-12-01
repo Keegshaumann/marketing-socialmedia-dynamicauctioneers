@@ -227,7 +227,13 @@ def env() -> Environment:
 
 # --- the context a template sees ----------------------------------------------
 
-SLOTS = ("hero", "photo1", "photo2", "aerial")
+# Every slot she can place a photo in. Photo 3 was missing until 1 Dec 2026, so her
+# Photo 3 pick was saved but never shown.
+SLOTS = ("hero", "photo1", "photo2", "photo3", "aerial")
+# Claude's Photo 3 from the read is still not used: every set filed before then was made
+# without it, and using it now would mark them all out of date. Its walk-through order
+# fills Photo 3 instead, as it always has.
+_CLAUDE_SLOTS = ("hero", "photo1", "photo2", "aerial")
 
 
 def photo_picks(photos: dict, all_photos: list[Item]) -> dict:
@@ -238,7 +244,7 @@ def photo_picks(photos: dict, all_photos: list[Item]) -> dict:
     by_id = {p.item_id: p for p in all_photos}
     picks = {k: photos[k] for k in SLOTS if photos.get(k) in by_id}
     claude = photos.get("claude") or {}
-    for k in SLOTS:
+    for k in _CLAUDE_SLOTS:
         if k not in picks and claude.get(k) in by_id:
             picks[k] = claude[k]
     # Aerials: named as such, or kept in the ad folder's IMAGES / AV IMAGES, which is
