@@ -4,7 +4,8 @@
   <div class="glance__counts">
     <div class="glance__count"><b>{{ c.saved }}</b><span>sets in SharePoint</span></div>
     <div class="glance__count {{ 'is-alert' if glance.needs_total else '' }}"><b>{{ glance.needs_total }}</b><span>waiting for you</span></div>
-    <div class="glance__count"><b>{{ c.waiting }}</b><span>folders still filling</span></div>
+    {% if glance.by_itself %}<div class="glance__count"><b>{{ c.waiting }}</b><span>folders still filling</span></div>
+    {% else %}<div class="glance__count {{ 'is-alert' if c.outdated else '' }}"><b>{{ c.outdated }}</b><span>out of date</span></div>{% endif %}
     <div class="glance__count"><b>{{ c.preparing }}</b><span>being read now</span></div>
   </div>
 
