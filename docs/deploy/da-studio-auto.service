@@ -1,11 +1,14 @@
-# The Ad Studio working by itself (D129, studio/auto.py): reads the properties
-# waiting on an ad and files their sets in SharePoint, and files them again when
-# the price, the auction date or someone's words change.
+# The Ad Studio's own job (studio/auto.py). Since D130 (1 Dec 2026, setting
+# studio_auto = ask, the default) it reads and files nothing: sets are made only
+# when a person presses Make, and the job marks filed sets that went out of date.
+# With studio_auto = on it works by itself as in D129: reads the properties waiting
+# on an ad, files their sets in SharePoint, and files them again when the price,
+# the auction date or someone's words change.
 # Install: copy both units to /etc/systemd/system, then
 #   systemctl daemon-reload && systemctl enable --now da-studio-auto.timer
 # Logs: journalctl -u da-studio-auto -n 50
 [Unit]
-Description=Ad Studio: prepare and file the ad sets
+Description=Ad Studio: keep track of the ad sets (makes them only when studio_auto=on)
 After=network.target
 
 [Service]

@@ -16,6 +16,11 @@ The rules, in the order they apply:
   changed, for sale or auction). When the listed price drops, the auction date
   moves or someone edits a word in the studio, the fingerprint changes and the
   files that came out different are replaced in place, same file, new version.
+  Since D130 that happens only when a person presses Make (or save); until then
+  ``out_of_date`` says what changed.
+- **A person chooses what is made** (D130): the ads (both ads, reel, SAIA banner,
+  app icon, board, billboard, QR codes, posting copy), the info pack, or both.
+  What was asked for is kept with the set, and later saves keep to it.
 
 Files go where the team keeps them: the ad, banner, icon, board, QR codes and
 posting copy in the property's ``Advertisements`` folder, the info pack in
@@ -84,6 +89,37 @@ def _record(db: str, ref: str, name: str, **cols: Any) -> None:
                      (*cols.values(), ref, name))
 
 
+# --- what a person asked for: the ads, the info pack, or both (D130) ----------------
+
+PARTS = {"ads": "The ads", "pack": "The info pack"}
+
+
+def part_of(kind: str) -> str:
+    """Which part an output belongs to: the info pack, or the ads (everything else)."""
+    return "pack" if kind == "infopack" else "ads"
+
+
+def _part_of_name(name: str) -> str:
+    return "pack" if name.upper().endswith("INFO PACK.PDF") else "ads"
+
+
+def parts_of(s: Optional[dict]) -> set[str]:
+    """The parts kept with a set; none stored means the whole set (the studio's own sets)."""
+    got = {x for x in ((s or {}).get("parts") or "").split(",") if x in PARTS}
+    return got or set(PARTS)
+
+
+def asked(s: Optional[dict], parts: Optional[list[str]] = None) -> set[str]:
+    """What a press of Make covers: the parts ticked (none given: what the set already
+    has, or the whole set), plus whatever of it is already in SharePoint, which keeps
+    being looked after."""
+    filed = bool(s and s.get("saved_at"))
+    chosen = {x for x in (parts or ()) if x in PARTS}
+    if not chosen:
+        return parts_of(s)
+    return chosen | (parts_of(s) if filed else set())
+
+
 # --- what goes into a set ---------------------------------------------------------
 
 def posting_copy(facts: dict) -> str:
@@ -91,24 +127,92 @@ def posting_copy(facts: dict) -> str:
 
 
 def build(prop: catalog.Property, row: dict, items: list[catalog.Item],
-          kinds: Optional[list[str]] = None) -> dict[str, bytes]:
-    """Every file of the set (or of ``kinds``), named the team's way."""
+          kinds: Optional[list[str]] = None, ads: bool = True) -> dict[str, bytes]:
+    """Every file of the set (or of ``kinds``), named the team's way. ``ads``: the QR
+    codes and posting copy go with the ads, so not with a pack made on its own."""
     pk = prepare.picks(row, items)
-    out = render.build(prop, row["facts"], pk, row["mode"], {i.item_id: i for i in items},
-                       kinds=kinds, with_qr=row["mode"] == "auction")
-    copy = posting_copy(row["facts"])
+    if kinds is not None and not kinds:
+        out: dict[str, bytes] = {}
+    else:
+        out = render.build(prop, row["facts"], pk, row["mode"], {i.item_id: i for i in items},
+                           kinds=kinds, with_qr=ads and row["mode"] == "auction")
+    copy = posting_copy(row["facts"]) if ads else ""
     if copy:
         out[f"DP{prop.number} POSTING COPY.txt"] = copy.encode("utf-8")
     return out
 
 
-def fingerprint(row: dict, pk: dict, items: list[catalog.Item]) -> str:
+def fingerprint(row: dict, pk: dict, items: list[catalog.Item], parts: Optional[set[str]] = None) -> str:
     by_id = {i.item_id: i for i in items}
     used = [pk[s] for s in state.SLOTS if pk.get(s)] + list(pk.get("gallery", []))
-    blob = json.dumps({"v": RENDER_VERSION, "mode": row["mode"], "facts": row["facts"], "picks": pk,
-                       "changed": {i: by_id[i].modified for i in used if i in by_id}},
-                      sort_keys=True, default=str)
+    what = {"v": RENDER_VERSION, "mode": row["mode"], "facts": row["facts"], "picks": pk,
+            "changed": {i: by_id[i].modified for i in used if i in by_id}}
+    if parts and set(parts) != set(PARTS):     # whole sets keep the fingerprints they were filed with
+        what["parts"] = sorted(parts)
+    blob = json.dumps(what, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()
+
+
+def snapshot(row: dict, pk: dict) -> str:
+    """What went into SharePoint, kept so "out of date" can say what changed."""
+    return json.dumps({"v": RENDER_VERSION, "mode": row["mode"], "facts": row["facts"], "picks": pk},
+                      sort_keys=True, default=str)
+
+
+_DATE_FIELDS = {"auction_date", "auction_time", "auction_kind"}
+
+
+def what_changed(row: dict, pk: dict, then: Optional[str]) -> list[str]:
+    """In words, how the studio's set differs from the one saved (``then``, a snapshot)."""
+    try:
+        old = json.loads(then) if then else None
+    except ValueError:
+        old = None
+    if not old:
+        return ["something in it changed"]          # filed before the studio kept a snapshot
+    now = json.loads(snapshot(row, pk))
+    out = []
+    if now["mode"] != old.get("mode"):
+        out.append("it is an auction now" if now["mode"] == "auction" else "it is a for sale set now")
+    a, b = now["facts"] or {}, old.get("facts") or {}
+    keys = {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
+    if "price" in keys:
+        out.append("the price changed")
+    if keys & _DATE_FIELDS:
+        out.append("the auction date changed")
+    if keys - {"price", *_DATE_FIELDS} - ({"badge"} if now["mode"] != old.get("mode") else set()):
+        out.append("the words changed")
+    if now["picks"] != old.get("picks"):
+        out.append("the photos changed")
+    if now["v"] != old.get("v"):
+        out.append("the studio's layouts were improved")
+    return out or ["a photo in it was replaced in the folder"]
+
+
+def out_of_date(db: str, prop: catalog.Property, items: list[catalog.Item], s: Optional[dict] = None) -> list[str]:
+    """Why the set in SharePoint no longer matches what the studio would make now:
+    the price or auction date moved on the sheets, someone changed it here, or new
+    photos or documents came into the folder. Empty when it matches, or when nothing
+    was filed. Writes nothing to SharePoint; a person decides whether to make it again."""
+    s = get_set(db, prop.ref) if s is None else s
+    if not s or s.get("status") != "saved" or not s.get("fingerprint"):
+        return []
+    row = prepare.current(db, prop, items)
+    out = []
+    if prepare.MODE_CHOSEN not in row["edited"] and row["mode"] == "forsale" and prepare.auto_mode(prop) == "auction":
+        out.append("it is an auction now")
+    ph, dc = catalog.signatures(items)
+    if s.get("read_docs_sig") and dc != s["read_docs_sig"]:
+        out.append("new documents came into the folder")
+    if s.get("read_photos_sig") and ph != s["read_photos_sig"] and not prepare.placed_by_a_person(row):
+        out.append("new photos came into the folder")
+    pk = prepare.picks(row, items)
+    if fingerprint(row, pk, items, parts_of(s)) != s["fingerprint"]:
+        more = what_changed(row, pk, s.get("saved_snapshot"))
+        if "new photos came into the folder" in out:      # the same news, said once
+            more = [x for x in more if x not in ("the photos changed", "something in it changed")]
+        out += [x for x in more if x not in out]
+    return out
 
 
 def missing(row: dict, pk: dict) -> list[str]:
@@ -206,11 +310,14 @@ def team_files(db: str, items: list[catalog.Item], ref: str) -> list[dict]:
     return sorted(out, key=lambda f: -f["item"].modified)
 
 
-def gaps(prop: catalog.Property, mode: str, items: list[catalog.Item], ours: set[str] = frozenset()) -> list[str]:
+def gaps(prop: catalog.Property, mode: str, items: list[catalog.Item], ours: set[str] = frozenset(),
+         parts: Optional[set[str]] = None) -> list[str]:
     """The set's main files (ad, banner, icon, board, pack) the folder has no file of
-    its own for. Empty: the team already made the whole set, nothing to add."""
+    its own for (only those of ``parts``, when given). Empty: the team already made
+    them all, nothing to add."""
     return [F.name_for(prop, fmt.kind, mode) for fmt in render.formats_for(mode)
-            if fmt.kind in CORE and not team_has(F.name_for(prop, fmt.kind, mode), items, set(ours))]
+            if fmt.kind in CORE and (parts is None or part_of(fmt.kind) in parts)
+            and not team_has(F.name_for(prop, fmt.kind, mode), items, set(ours))]
 
 
 # The set proper. AD 2 and the billboard are extras: they go with any set the studio
@@ -219,10 +326,11 @@ CORE = ("ad", "saia", "icon", "board", "infopack")
 
 
 def _to_make(prop: catalog.Property, mode: str, items: list[catalog.Item], known: dict, ours: set,
-             force: bool) -> list[str]:
-    """The outputs worth making: not ones the team has their own of, nor ones the studio
-    may not touch (changed in SharePoint, or deleted unless a person pressed save). The
-    reel animates the studio's own ad, so it goes only where that ad does."""
+             force: bool, parts: Optional[set[str]] = None) -> list[str]:
+    """The outputs worth making (of ``parts``, when given): not ones the team has their
+    own of, nor ones the studio may not touch (changed in SharePoint, or deleted unless
+    a person pressed save). The reel animates the studio's own ad, so it goes only where
+    that ad does."""
     names = {fmt.kind: F.name_for(prop, fmt.kind, mode) for fmt in render.formats_for(mode)}
 
     def theirs(name: str) -> bool:
@@ -231,6 +339,8 @@ def _to_make(prop: catalog.Property, mode: str, items: list[catalog.Item], known
 
     out = []
     for kind, name in names.items():
+        if parts is not None and part_of(kind) not in parts:
+            continue
         f = known.get(name)
         if f and (f["status"] == "theirs" or (f["status"] == "removed" and not force)):
             continue
@@ -242,16 +352,19 @@ def _to_make(prop: catalog.Property, mode: str, items: list[catalog.Item], known
 
 # --- filing -----------------------------------------------------------------------
 
-def publish(db: str, prop: catalog.Property, w: Optional[Writer], *, force: bool = False) -> dict:
+def publish(db: str, prop: catalog.Property, w: Optional[Writer], *, force: bool = False,
+            parts: Optional[set[str]] = None) -> dict:
     """Make and file the set when it changed. ``force``: a person pressed save, so
     the privacy warnings count as checked and deleted files are added back.
+    ``parts``: the ads and/or the info pack (default: what the set already has).
     Returns the set's status row."""
     items = catalog.items(prop)
     row = prepare.current(db, prop, items)
     row = prepare.follow_the_sheets(db, prop, row)
     pk = prepare.picks(row, items)
-    fp = fingerprint(row, pk, items)
     s = get_set(db, prop.ref) or {"cleared": [], "fingerprint": "", "status": ""}
+    parts = set(parts) if parts else parts_of(s)
+    fp = fingerprint(row, pk, items, parts)
     cleared = list(s["cleared"])
     if force:
         cleared = sorted(set(cleared) | set(row["warnings"]))
@@ -259,9 +372,10 @@ def publish(db: str, prop: catalog.Property, w: Optional[Writer], *, force: bool
 
     known = files(db, prop.ref)
     ours = {f["item_id"] for f in known.values() if f["item_id"]}
-    if not gaps(prop, row["mode"], items, ours):
+    if not gaps(prop, row["mode"], items, ours, parts):
+        what = {"ads": "ads", "pack": "info pack"}.get("".join(parts), "files for this set")
         set_status(db, prop.ref, status="complete", mode=row["mode"],
-                   message="The folder already has the team's own files for this set, so there is nothing to add.")
+                   message=f"The folder already has the team's own {what}, so there is nothing to add.")
         return get_set(db, prop.ref)
     need = missing(row, pk)
     if need:
@@ -278,6 +392,9 @@ def publish(db: str, prop: catalog.Property, w: Optional[Writer], *, force: bool
                    message="Ready. The studio can't save to SharePoint yet, so download the set for now.")
         return get_set(db, prop.ref)
     if not force and s["status"] == "saved" and s["fingerprint"] == fp:
+        if s.get("outdated"):
+            set_status(db, prop.ref, outdated="")
+            s = get_set(db, prop.ref)
         return s
     drive = next((i.drive_id for i in items), "")
     if not drive:
@@ -288,14 +405,17 @@ def publish(db: str, prop: catalog.Property, w: Optional[Writer], *, force: bool
     known = files(db, prop.ref)
     ours = {f["item_id"] for f in known.values() if f["item_id"]}
     try:
-        made = build(prop, row, items, kinds=_to_make(prop, row["mode"], items, known, ours, force))
+        made = build(prop, row, items, kinds=_to_make(prop, row["mode"], items, known, ours, force, parts),
+                     ads="ads" in parts)
     except Exception:
         log.exception("render for SharePoint %s", prop.ref)
-        set_status(db, prop.ref, status="failed", message="Making the files failed; the studio tries again shortly.")
+        set_status(db, prop.ref, status="failed", message="Making the files failed; try again in a minute.")
         return get_set(db, prop.ref)
 
     done, skipped, problems = [], [], []
     for name, data in made.items():
+        if _part_of_name(name) not in parts:
+            continue
         f = known.get(name)
         folder = folder_for(name, items)
         try:
@@ -354,6 +474,7 @@ def publish(db: str, prop: catalog.Property, w: Optional[Writer], *, force: bool
         when = datetime.now().strftime("%d %b %H:%M")
         what = (f"saved {len(done)} file{'s' if len(done) != 1 else ''}" if done else "nothing new to save")
         note = f"{when}: {what}." + (" Left alone: " + "; ".join(skipped) + "." if skipped else "")
-        set_status(db, prop.ref, status="saved", fingerprint=fp, folder_url=url, message=note,
+        set_status(db, prop.ref, status="saved", fingerprint=fp, folder_url=url, message=note, outdated="",
+                   saved_snapshot=snapshot(row, pk), parts=",".join(sorted(parts)),
                    **({"saved_at": _now()} if done else {}))
     return get_set(db, prop.ref)

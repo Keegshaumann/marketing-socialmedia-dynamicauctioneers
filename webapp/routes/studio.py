@@ -14,7 +14,7 @@ download the ads and the info pack.
 - ``GET  /studio/{ref}/download``        every file for the property in one zip
 - ``POST /studio/{ref}/publish``         save the set into SharePoint now (D129)
 - ``GET  /studio/{ref}/publish-status``  polled while that runs
-- ``POST /studio/{ref}/rush``            make and save the set now, without waiting for the folder
+- ``POST /studio/{ref}/make``            make the ads and/or the info pack and save them to SharePoint (D130)
 - ``POST /studio/{ref}/ask``             a change asked for in her own words (background)
 - ``GET  /studio/{ref}/ask-status``      polled while that runs
 - ``POST /studio/{ref}/ask/{id}/undo``   put back what the latest request changed
@@ -22,9 +22,11 @@ download the ads and the info pack.
 - ``GET  /studio/{ref}/lesson/{id}``     polled while Claude words it
 - ``GET  /studio/lessons``               everything the team has taught it; turn one off or reword it
 
-The studio also works by itself (``studio.auto``, every 15 minutes): it reads the
-properties waiting on an ad and files each set in SharePoint, and files it again
-when the price, the auction date or someone's words change.
+Nothing is made or filed until a person presses Make (D130, setting ``studio_auto =
+ask``); the studio's 15-minute job (``studio.auto``) only marks filed sets that went
+out of date. With ``studio_auto = on`` it works by itself as it did from 24 Nov
+2026 (D129): it reads the properties waiting on an ad, files each set, and files
+it again when the price, the auction date or someone's words change.
 """
 
 from __future__ import annotations
@@ -110,6 +112,7 @@ def studio_home(request: Request, user=Depends(_can)):
         "everyone": [row(p) for p in props],
         "kit_labels": [(k, label) for k, label, _ in catalog.KIT] + [("infopack", "Info pack")],
         "glance": _glance(_db(request), props, sets, worked),
+        "by_itself": auto.by_itself(_db(request)),
     })
 
 
@@ -120,7 +123,9 @@ def _glance(db: str, props: list, sets: dict, worked: dict) -> dict:
     count = {k: sum(1 for s in sets.values() if s["status"] == k and s["ref"] in by_ref)
              for k in ("saved", "held", "waiting", "ready", "complete")}
     count["preparing"] = sum(1 for r in worked.values() if r["reading"] == "running")
-    needs = sorted((s for s in sets.values() if s["status"] in ("held", "failed") and s["ref"] in by_ref),
+    count["outdated"] = sum(1 for s in sets.values() if s["status"] == "saved" and s.get("outdated") and s["ref"] in by_ref)
+    needs = sorted((s for s in sets.values() if s["ref"] in by_ref and (
+                        s["status"] in ("held", "failed") or (s["status"] == "saved" and s.get("outdated")))),
                    key=lambda s: s["updated_at"], reverse=True)
     ads, seen, ours = [], set(), set()
     for ref in sets:
@@ -147,10 +152,13 @@ def _glance(db: str, props: list, sets: dict, worked: dict) -> dict:
         seen.add(key)
         a["label"] = a["when"].astimezone().strftime("%d %b")
         latest[a["who"]].append(a)
-    return {"count": count, "needs": [{"ref": s["ref"], "p": by_ref[s["ref"]],
-                                       "why": s["message"].replace("Not saved yet: ", "").replace(" Press save once it's right.", "")}
-                                      for s in needs[:8]],
-            "needs_total": len(needs), "latest": latest}
+    def why(s: dict) -> str:
+        if s["status"] == "saved":
+            return f"Out of date: {s['outdated']}."
+        return s["message"].replace("Not saved yet: ", "").replace(" Press save once it's right.", "")
+
+    return {"count": count, "needs": [{"ref": s["ref"], "p": by_ref[s["ref"]], "why": why(s)} for s in needs[:8]],
+            "needs_total": len(needs), "latest": latest, "by_itself": auto.by_itself(db)}
 
 
 # --- what the team has taught the studio ------------------------------------------------
@@ -230,7 +238,7 @@ def studio_edit(ref: str, request: Request, user=Depends(_can)):
         "docs": [(k, i) for k in ("report", "lightstone", "valuation", "otp", "infopack", "proposal") for i in docs[k][:2]],
         "names": {f.kind: F.name_for(prop, f.kind, row["mode"]) for f in render.formats_for(row["mode"])},
         "slot_labels": SLOT_LABELS,
-        **_sync_ctx(request, prop),
+        **_sync_ctx(request, prop, items),
         **_ask_ctx(request, prop),
         **_team_ctx(request, prop, items, row["mode"]),
     })
@@ -250,10 +258,38 @@ def _team_ctx(request: Request, prop: catalog.Property, items: list, mode: str) 
     return {"team": team, "team_for": {k: v for k, v in by_format.items() if v}}
 
 
-def _sync_ctx(request: Request, prop: catalog.Property) -> dict:
+_OUTPUT_WORDS = {"ad": "ad", "ad2": "big-photo ad", "reel": "reel", "saia": "SAIA banner", "icon": "app icon",
+                 "board": "board", "billboard": "billboard", "infopack": "info pack"}
+
+
+def _sync_ctx(request: Request, prop: catalog.Property, items: list | None = None) -> dict:
+    """The SharePoint panel: what is filed, whether it is out of date, and what Make
+    would make (the ads and the info pack, leaving out what the team made)."""
     db = _db(request)
-    return {"set": publish.get_set(db, prop.ref), "set_files": publish.files(db, prop.ref),
-            "can_save": writer() is not None}
+    items = catalog.items(prop) if items is None else items
+    s = publish.get_set(db, prop.ref)
+    known = publish.files(db, prop.ref)
+    outdated = publish.out_of_date(db, prop, items, s) if s else []
+    if s and s["status"] == "saved" and "; ".join(outdated) != (s.get("outdated") or ""):
+        publish.set_status(db, prop.ref, outdated="; ".join(outdated))      # the list says the same
+    row = prepare.current(db, prop, items)
+    mode = row["mode"] if prepare.MODE_CHOSEN in row["edited"] else prepare.auto_mode(prop)
+    ours = {f["item_id"] for f in known.values() if f["item_id"]}
+    have = publish.parts_of(s) if s and (s.get("saved_at") or s.get("parts")) else set()
+    options = []
+    for key, label in publish.PARTS.items():
+        kinds = publish._to_make(prop, mode, items, known, ours, False, {key})
+        words = [_OUTPUT_WORDS[k] for k in kinds]
+        if key == "ads" and words:
+            words += (["QR codes"] if mode == "auction" else []) + ["posting copy"]
+        elif key == "pack" and words:
+            words = ["the A4 PDF, in the Info Pack folder"]
+        team = not publish.gaps(prop, mode, items, ours, {key})
+        options.append({"key": key, "label": label, "what": ", ".join(words), "team": team,
+                        "can": bool(kinds), "tick": bool(kinds) and not team, "made": key in have})
+    return {"set": s, "set_files": known, "can_save": writer() is not None, "outdated": outdated,
+            "make_options": options, "by_itself": auto.by_itself(db),
+            "more_parts": [o for o in options if not o["made"] and o["can"] and not o["team"]]}
 
 
 @router.post("/studio/{ref}/save", response_class=HTMLResponse)
@@ -470,25 +506,30 @@ def studio_publish_status(ref: str, request: Request, user=Depends(_can)):
                                           {"p": prop, "user": user, **_sync_ctx(request, prop)})
 
 
-# --- Rush: make and save it now instead of waiting --------------------------------------
+# --- Make: a person asks for the ads, the info pack or both (D130) ----------------------
 
-def _rush_job(db: str, ref: str, by: str, read: bool) -> None:
+def _make_job(db: str, ref: str, by: str, parts: list[str], read: bool) -> None:
     try:
-        auto.rush(db, ref, by, writer(), read=read)
+        auto.make(db, ref, by, writer(), parts=parts, read=read)
     except Exception:
-        log.exception("rushing %s", ref)
-        publish.set_status(db, ref, status="failed", message="Rushing it didn't finish; try again in a minute.")
+        log.exception("making %s", ref)
+        publish.set_status(db, ref, status="failed", message="Making it didn't finish; try again in a minute.")
         row = state.load(db, ref)
         if row and row["reading"] == "running":
             state.save(db, ref, reading="failed", message="The read was interrupted; start it again.")
 
 
-@router.post("/studio/{ref}/rush", response_class=HTMLResponse)
-def studio_rush(ref: str, request: Request, user=Depends(_can)):
-    """Skip the wait for the folder to settle and the queue: read the documents if
-    they need it, choose the photos, and save the set to SharePoint now."""
+@router.post("/studio/{ref}/make", response_class=HTMLResponse)
+async def studio_make(ref: str, request: Request, user=Depends(_can)):
+    """Read the documents if they need it, choose the photos, and make and save the
+    parts asked for (form or query ``parts``: ads, pack; none: what the set already
+    has, or all of it) to SharePoint now."""
     prop = _prop(ref)
     db = _db(request)
+    form = await request.form()
+    parts = [x for x in list(form.getlist("parts")) + request.query_params.getlist("parts") if x in publish.PARTS]
+    if form.get("choose") and not parts:
+        return HTMLResponse("Tick the ads, the info pack or both first.")
     s = publish.get_set(db, prop.ref)
     row = state.load(db, prop.ref)
     busy = (s and s["status"] == "saving" and not _stale(s["updated_at"])) or \
@@ -501,11 +542,11 @@ def studio_rush(ref: str, request: Request, user=Depends(_can)):
         if read:
             state.save(db, prop.ref, reading="running", message="")
         publish.set_status(db, prop.ref, status="saving", message=(
-            "Rushed: reading the documents and choosing the photos, then saving. About three minutes."
-            if read else "Rushed: making the files and saving them now."))
-        _in_background(_rush_job, db, prop.ref, user["email"], read)
+            "Making: reading the documents and choosing the photos, then saving. About three minutes."
+            if read else "Making: making the files and saving them now."))
+        _in_background(_make_job, db, prop.ref, user["email"], parts, read)
     if request.query_params.get("from") == "list":
-        return HTMLResponse('<span class="badge badge--note" title="Being made now">Rushing</span>')
+        return HTMLResponse('<span class="badge badge--note" title="Being made now">Making</span>')
     return HTMLResponse("", headers={"HX-Refresh": "true"})
 
 

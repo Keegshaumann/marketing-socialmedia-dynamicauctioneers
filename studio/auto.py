@@ -1,6 +1,21 @@
-"""The studio working by itself (D129). Run every 15 minutes by da-studio-auto.timer:
+"""The studio's own job. Run every 15 minutes by da-studio-auto.timer:
 
     python -m studio.auto [--reads N] [--dry-run]
+
+What it does depends on the setting ``studio_auto``:
+
+- ``ask`` (the default since 1 Dec 2026, D130): **nothing is made unless a person
+  asks.** Nikki didn't want sets appearing in the folders by themselves, so the job
+  reads nothing (no Claude) and files nothing. It only keeps track: a set in
+  SharePoint whose price, auction date, words or photos changed since, or whose
+  folder got new photos or documents, is marked out of date (``publish.out_of_date``)
+  and the list and the property page say so; it is updated when a person presses
+  **Make it again**. Sets are made with **Make** (``make``), choosing the ads, the
+  info pack or both.
+- ``on`` (D129, 24 Nov to 1 Dec 2026): the studio works by itself, as below.
+- ``off``: the job does nothing at all.
+
+With ``on``:
 
 1. **Prepares** each open property that needs an ad (the list's "Waiting on an
    ad" and "Being marketed, no ad" groups), and each auction coming up whose ad the
@@ -20,12 +35,12 @@
    sheets, or someone's edit in the studio (left 10 minutes to settle first).
    See ``studio.publish`` for what is never touched.
 
-A person can skip the wait and the queue with **Rush** (``rush``): the set is made
-and filed straight away with what the folder holds, and the folder counts as
-settled until something new arrives.
+A person can skip the wait and the queue with **Make** (``make``; "Rush" before
+D130): the set is made and filed straight away with what the folder holds, and the
+folder counts as settled until something new arrives.
 
-Switch it off with the setting ``studio_auto = off`` (scripts or the database);
-the screens keep working either way.
+Change the setting in the database (``models.set_setting``); the screens keep
+working either way.
 """
 
 from __future__ import annotations
@@ -48,6 +63,20 @@ SETTLE = timedelta(minutes=10)
 # photos later). The studio waits until nothing new has arrived for this long.
 QUIET_HOURS = 24
 RETRY_READ = timedelta(hours=20)
+# studio_auto: "ask" (only when a person presses Make), "on" (by itself), "off"
+DEFAULT_MODE = "ask"
+
+
+def how(db: str) -> str:
+    from webapp import models
+
+    v = (models.get_setting(db, "studio_auto", DEFAULT_MODE) or DEFAULT_MODE).strip().lower()
+    return v if v in ("ask", "on", "off") else DEFAULT_MODE
+
+
+def by_itself(db: str) -> bool:
+    """Whether the studio makes and files sets without being asked (``studio_auto = on``)."""
+    return how(db) == "on"
 
 
 def needs_ad(p: catalog.Property, kit: dict, today: date) -> str:
@@ -140,7 +169,7 @@ def _waiting(db: str, ref: str, s: Optional[dict], quiet: timedelta) -> None:
         when = "recently"
     hours = int(quiet.total_seconds() // 3600)
     msg = (f"Photos or documents were added to the folder {when}. The studio makes the set once nothing "
-           f"new has arrived for {hours} hours. To make it now with what is there, press Rush.")
+           f"new has arrived for {hours} hours. To make it now with what is there, press Make.")
     if s.get("status") != "waiting" or s.get("message") != msg:
         state.set_status(db, ref, status="waiting", message=msg)
 
@@ -155,23 +184,29 @@ def wants_read(db: str, ref: str, items: list[catalog.Item]) -> bool:
     return bool(read_sig) and read_sig != catalog.signatures(items)[1]
 
 
-def rush(db: str, ref: str, by: str, w: Optional[Writer], *, read: Optional[bool] = None) -> Optional[dict]:
-    """A person pressed Rush: make and file this property's set now, with what its
-    folder holds, instead of waiting for the folder to settle or for its turn.
+def make(db: str, ref: str, by: str, w: Optional[Writer], *, parts: Optional[list[str]] = None,
+         read: Optional[bool] = None) -> Optional[dict]:
+    """A person pressed Make (or Make it again): make and file this property's set
+    now, with what its folder holds. ``parts``: "ads", "pack" or both (none: what the
+    set already has, or all of it); whatever of the set is already in SharePoint is
+    kept up to date as well.
 
     The documents are read first when they were never read or a new one came in (and
-    the photos chosen again when more arrived and nobody placed their own). It files
+    the photos chosen again when more arrived and nobody placed their own; the pack's
+    detail sections read when a set read before they existed gets its pack). It files
     the way the studio's own job does, never as a person's "save": a privacy warning
-    still waits for someone to look. Later runs count the folder as settled until
-    something new arrives. Returns the set's status row."""
+    still waits for someone to look. With ``studio_auto = on``, later runs count the
+    folder as settled until something new arrives. Returns the set's status row."""
     p = catalog.get(ref)
     if p is None:
         return None
     items = catalog.items(p)
-    observe(db, p, items, state.get_set(db, ref), quiet_for(db))
+    s = state.get_set(db, ref)
+    want = publish.asked(s, parts)
+    observe(db, p, items, s, quiet_for(db))
     ph, dc = catalog.signatures(items)
     state.set_status(db, ref, rushed_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                     rushed_sig=f"{ph}|{dc}")
+                     rushed_sig=f"{ph}|{dc}", parts=",".join(sorted(want)))
     if read is None:
         read = wants_read(db, ref, items)
     if read:
@@ -181,28 +216,54 @@ def rush(db: str, ref: str, by: str, w: Optional[Writer], *, read: Optional[bool
         s = state.get_set(db, ref) or {}
         if row and s.get("read_photos_sig") and s["read_photos_sig"] != ph and not prepare.placed_by_a_person(row):
             prepare.choose_photos(db, p, items, row, row["mode"] or prepare.auto_mode(p))
+        if row and "pack" in want and not prepare.has_details(row["facts"]):
+            prepare.read_details(db, ref)
     row = state.load(db, ref)
-    s = publish.publish(db, p, w)
+    s = publish.publish(db, p, w, parts=want)
     if row and row["reading"] == "failed" and s and s["status"] != "saved":
         state.set_status(db, ref, message=f"{row['message']} {s['message']}".strip())
         s = state.get_set(db, ref)
     return s
 
 
-def run(db: str, w: Optional[Writer] = None, *, reads: int = 4, dry_run: bool = False) -> list[str]:
-    from webapp import models
+def keep_track(db: str, say, dry_run: bool = False) -> None:
+    """``studio_auto = ask``: read nothing, file nothing. Mark each set in SharePoint
+    that no longer matches (and clear the mark once it does again), and drop the
+    "waiting for the folder" notes left from when the studio made sets by itself."""
+    props = {p.ref: p for p in catalog.open_properties()}
+    for ref, s in sorted(state.all_sets(db).items()):
+        p = props.get(ref)
+        if p is None:
+            continue
+        if s["status"] == "waiting":
+            if not dry_run:
+                state.set_status(db, ref, status="", message="")
+            continue
+        if s["status"] != "saved":
+            continue
+        why = "; ".join(publish.out_of_date(db, p, catalog.items(p), s))
+        if why != (s.get("outdated") or ""):
+            if not dry_run:
+                state.set_status(db, ref, outdated=why)
+            say(f"{ref}: out of date ({why})" if why else f"{ref}: matches SharePoint again")
 
+
+def run(db: str, w: Optional[Writer] = None, *, reads: int = 4, dry_run: bool = False) -> list[str]:
     out: list[str] = []
 
     def say(line: str) -> None:            # logged as it happens: a run can take minutes
         out.append(line)
         log.info(line)
 
-    if (models.get_setting(db, "studio_auto", "on") or "on").lower() == "off":
+    mode = how(db)
+    if mode == "off":
         say("switched off (setting studio_auto)")
         return out
     if not catalog.available():
         say("the director mirror can't be read; nothing done")
+        return out
+    if mode == "ask":
+        keep_track(db, say, dry_run)
         return out
     today = date.today()
     quiet = quiet_for(db)

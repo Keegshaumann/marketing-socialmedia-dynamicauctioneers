@@ -15,14 +15,16 @@
   <span class="kit">
     {%- set st = r.set.status if r.set else '' -%}
     {% if r.worked and r.worked.reading == 'running' %}<span class="badge badge--note" title="Claude is reading the folder">Preparing</span>
+    {% elif st == 'saved' and r.set.outdated %}<span class="badge badge--note" title="Since it was saved, {{ r.set.outdated }}. Open it and press Make it again to update SharePoint.">Out of date</span>
     {% elif st == 'saved' %}<span class="badge badge--ok" title="{{ r.set.message }}">In SharePoint</span>
     {% elif st == 'held' %}<span class="badge badge--block" title="{{ r.set.message }}">Check</span>
-    {% elif st == 'waiting' %}<span class="badge badge--neutral" title="{{ r.set.message }}">Waiting</span>
+    {% elif st == 'waiting' and by_itself %}<span class="badge badge--neutral" title="{{ r.set.message }}">Waiting</span>
     {% elif st == 'ready' %}<span class="badge badge--neutral" title="{{ r.set.message }}">Ready</span>
     {% elif st == 'failed' %}<span class="badge badge--block" title="{{ r.set.message }}">Didn't save</span>{% endif %}
     {% if r.need and st in ('', 'waiting', 'failed') and not (r.worked and r.worked.reading == 'running') %}
-    <button class="btn btn--ghost btn--sm studio-rush" hx-post="/studio/{{ r.p.ref }}/rush?from=list" hx-swap="outerHTML"
-            title="Make and save {{ r.p.ref }}'s set now instead of waiting for its folder to settle">Rush</button>
+    {%- set pack_only = r.need == 'no_pack' -%}
+    <button class="btn btn--ghost btn--sm studio-make-btn" hx-post="/studio/{{ r.p.ref }}/make?from=list{{ '&parts=pack' if pack_only else '' }}" hx-swap="outerHTML"
+            title="{{ 'Make the info pack for ' ~ r.p.ref if pack_only else 'Make the ads and info pack for ' ~ r.p.ref }} and save them in its SharePoint folder (open it first to choose, or to check the words)">{{ 'Make pack' if pack_only else 'Make' }}</button>
     {% endif %}
     {% for key, label in kit_labels %}
       {% if key in ('forsale_ad', 'auction_ad', 'saia', 'board', 'infopack') %}
@@ -54,7 +56,7 @@
 {% if waiting %}
 <section class="studio-group">
   <h2 class="studio-group__title">Waiting on an ad <span class="badge badge--note">{{ waiting|length }}</span></h2>
-  <p class="muted studio-group__why">Auctions coming up with no auction ad in the folder yet, and proposals the properties team marked "await ad". The studio prepares these by itself and saves them to SharePoint; open one to check or change it.</p>
+  <p class="muted studio-group__why">Auctions coming up with no auction ad in the folder yet, and proposals the properties team marked "await ad". {% if by_itself %}The studio prepares these by itself and saves them to SharePoint; open one to check or change it.{% else %}Nothing is made until you ask: press Make to have the studio make one and save it to SharePoint, or open it to check the words and choose the ads, the info pack or both.{% endif %}</p>
   <div class="studio-list">{% for r in waiting %}{{ prow(r) }}{% endfor %}</div>
 </section>
 {% endif %}

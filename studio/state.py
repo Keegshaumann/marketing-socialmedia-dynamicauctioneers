@@ -40,6 +40,7 @@ SETS = """
 CREATE TABLE IF NOT EXISTS studio_sets (
     ref         TEXT PRIMARY KEY,
     status      TEXT NOT NULL DEFAULT '',     -- waiting | saving | saved | held | ready | failed | complete
+                                              -- (waiting only while studio_auto = on)
     message     TEXT NOT NULL DEFAULT '',
     fingerprint TEXT NOT NULL DEFAULT '',     -- of what is in SharePoint now
     mode        TEXT NOT NULL DEFAULT '',
@@ -50,8 +51,13 @@ CREATE TABLE IF NOT EXISTS studio_sets (
     updated_at  TEXT NOT NULL DEFAULT ''
 );
 """
-# rushed_at / rushed_sig: when a person pressed Rush, and what the folder held then
-_SET_COLUMNS = ("photos_sig", "docs_sig", "changed_at", "read_photos_sig", "read_docs_sig", "rushed_at", "rushed_sig")
+# rushed_at / rushed_sig: when a person last pressed Make (Rush before D130), and what
+# the folder held then. parts: what a person asked to be made ("ads", "pack", or both;
+# empty = the whole set, as the studio made them by itself). saved_snapshot: the words,
+# photos, mode and layout version of what is in SharePoint, so "out of date" can say
+# what changed. outdated: why the filed set no longer matches (D130), for the list.
+_SET_COLUMNS = ("photos_sig", "docs_sig", "changed_at", "read_photos_sig", "read_docs_sig", "rushed_at", "rushed_sig",
+                "parts", "saved_snapshot", "outdated")
 
 
 def _conn(db_path: Optional[str]) -> sqlite3.Connection:

@@ -110,15 +110,22 @@ When checking a new Xneelo record, ask Xneelo's own nameserver
 (`dig +short @ns1.host-h.net A <name>`): a public resolver asked before the
 record exists caches the "no such name" answer for 30 minutes.
 
-## The studio working by itself (D129)
+## The studio's own job (D129, D130)
 
 `da-studio-auto.timer` runs `python -m studio.auto` every 15 minutes (at :05, :20,
-:35, :50) as `dauction`. Each run reads up to 4 properties waiting on an ad
-(`STUDIO_AUTO_READS` in .env changes the number) and files every prepared set in
-the property's SharePoint folder, again whenever it changes. Logs:
-`journalctl -u da-studio-auto -n 50`. Off: `sqlite3 engine.db "insert or replace
-into settings values ('studio_auto','off')"` (back on with `'on'`). See what a run
-would do without doing it: `sudo -u dauction ./venv/bin/python -m studio.auto --dry-run`.
+:35, :50) as `dauction`. What it does is the setting `studio_auto`:
+
+- `ask` (default since 1 Dec 2026, D130): reads and files nothing. Sets are made only
+  when a person presses Make; each run marks filed sets that went out of date.
+- `on` (D129): each run reads up to 4 properties waiting on an ad
+  (`STUDIO_AUTO_READS` in .env changes the number) and files every prepared set in
+  the property's SharePoint folder, again whenever it changes.
+- `off`: nothing.
+
+Change it with `sudo -u dauction ./venv/bin/python -c "from webapp import models;
+models.set_setting('engine.db', 'studio_auto', 'ask')"` (the server has no sqlite3
+command). Logs: `journalctl -u da-studio-auto -n 50`. See what a run would do
+without doing it: `sudo -u dauction ./venv/bin/python -m studio.auto --dry-run`.
 
 **Saving to SharePoint** needs its own app registration, so the reading app (the
 director's) stays read-only:

@@ -618,6 +618,7 @@ def _fake_build(prop, facts, picks, mode, items_by_id, kinds=None, with_qr=None)
 def auto(app, monkeypatch):
     """The studio's job with Claude, Chromium and SharePoint stood in for."""
     from studio import auto as A, facts as F, photopick, render
+    from webapp import models
 
     reads = []
 
@@ -631,6 +632,8 @@ def auto(app, monkeypatch):
     monkeypatch.setattr(photopick, "choose", lambda prop, photos, auction, about="": {})
     monkeypatch.setattr(render, "build", _fake_build)
     sp = FakeSharePoint()
+    # These tests are of the studio working by itself (D129); since D130 that needs the setting.
+    models.set_setting(app.db, "studio_auto", "on")
     return SimpleNamespace(app=app, sp=sp, reads=reads, run=lambda **kw: A.run(app.db, kw.pop("w", sp), **kw))
 
 
@@ -921,7 +924,7 @@ def test_a_folder_still_filling_up_waits_a_day(auto, mirror):
     assert auto.reads == [] and any("still arriving" in line for line in log)
     s = state.get_set(auto.app.db, "DP9001")
     assert s["status"] == "waiting" and "nothing new has arrived for 24 hours" in s["message"]
-    assert "press Rush" in s["message"]
+    assert "press Make" in s["message"]
     _quiet_since_yesterday(auto.app.db)
     auto.run()
     assert auto.reads == ["DP9001"] and state.get_set(auto.app.db, "DP9001")["status"] == "saved"
@@ -1287,7 +1290,7 @@ def test_the_studios_own_homepage_qr_is_not_taken_for_the_teams_link(mirror):
     assert F.team_qr_link(catalog.items(catalog.get("DP9001"))) == ""
 
 
-# --- Rush: make it now instead of waiting ----------------------------------------------
+# --- Make: a person asks for it (Rush before D130) ----------------------------------------------
 
 def _now_in_background(monkeypatch, sp):
     from webapp.routes import studio as routes
@@ -1295,17 +1298,17 @@ def _now_in_background(monkeypatch, sp):
     monkeypatch.setattr(routes, "writer", lambda: sp)
 
 
-def test_rush_makes_a_set_whose_folder_is_still_filling_now(auto, mirror, monkeypatch):
+def test_make_makes_a_set_whose_folder_is_still_filling_now(auto, mirror, monkeypatch):
     from studio import state
     _add_item(mirror.db, "Media/Photos/Overall/kitchen.jpg", "fresh1", modified="now")
     auto.run()
     assert auto.reads == [] and state.get_set(auto.app.db, "DP9001")["status"] == "waiting"
     c = auto.app.login()
     page = c.get("/studio").text
-    assert 'hx-post="/studio/DP9001/rush?from=list"' in page          # on the list
-    assert "Rush: make it now" in c.get("/studio/DP9001").text        # and on its page
+    assert 'hx-post="/studio/DP9001/make?from=list"' in page          # on the list
+    assert 'class="studio-make" hx-post="/studio/DP9001/make"' in c.get("/studio/DP9001").text   # and on its page
     _now_in_background(monkeypatch, auto.sp)
-    r = c.post("/studio/DP9001/rush", headers={"HX-Request": "true"})
+    r = c.post("/studio/DP9001/make", headers={"HX-Request": "true"})
     assert r.headers.get("HX-Refresh") == "true"
     s = state.get_set(auto.app.db, "DP9001")
     assert auto.reads == ["DP9001"] and s["status"] == "saved" and s["rushed_at"] and s["rushed_sig"]
@@ -1316,31 +1319,31 @@ def test_rush_makes_a_set_whose_folder_is_still_filling_now(auto, mirror, monkey
     auto.run()
     assert state.get_set(auto.app.db, "DP9001")["status"] == "saved" and auto.reads == ["DP9001"]
     assert auto.sp.calls == []
-    assert 'rush?from=list' not in c.get("/studio").text               # nothing left to rush
-    # something new arriving after the rush waits again, as usual
+    assert 'make?from=list' not in c.get("/studio").text               # nothing left to make
+    # something new arriving after that waits again, as usual
     _add_item(mirror.db, "OTP & ROA/9001 - OTP v2.docx", "otp2", size=20_000, modified="now")
     auto.run()
     assert auto.reads == ["DP9001"]
 
 
-def test_rush_from_the_list_answers_with_a_badge(auto, monkeypatch):
+def test_make_from_the_list_answers_with_a_badge(auto, monkeypatch):
     _now_in_background(monkeypatch, auto.sp)
-    r = auto.app.login().post("/studio/DP9001/rush?from=list", headers={"HX-Request": "true"})
-    assert "Rushing" in r.text and auto.reads == ["DP9001"]
+    r = auto.app.login().post("/studio/DP9001/make?from=list", headers={"HX-Request": "true"})
+    assert "Making" in r.text and auto.reads == ["DP9001"]
 
 
-def test_rush_never_counts_as_checking_the_privacy_warnings(auto, monkeypatch):
+def test_make_never_counts_as_checking_the_privacy_warnings(auto, monkeypatch):
     from studio import facts as F, state
     monkeypatch.setattr(F, "read_documents", lambda prop, items, sheets: (
         {"headline": "RHEDE | LIMPOPO", "features": [{"icon": "ha", "text": f"FEATURE {n}"} for n in range(4)]},
         ["Mentions RHEDE from the file name: check before it goes out."]))
     _now_in_background(monkeypatch, auto.sp)
-    auto.app.login().post("/studio/DP9001/rush")
+    auto.app.login().post("/studio/DP9001/make")
     s = state.get_set(auto.app.db, "DP9001")
     assert s["status"] == "held" and "RHEDE" in s["message"] and auto.sp.calls == []
 
 
-def test_rush_after_a_read_only_files_it(auto, mirror, monkeypatch):
+def test_make_after_a_read_only_files_it(auto, mirror, monkeypatch):
     from studio import state
     from webapp import models
     models.set_setting(auto.app.db, "studio_auto", "off")
@@ -1348,19 +1351,114 @@ def test_rush_after_a_read_only_files_it(auto, mirror, monkeypatch):
     _now_in_background(monkeypatch, auto.sp)
     c.post("/studio/DP9001/read")
     assert auto.reads == ["DP9001"]
-    c.post("/studio/DP9001/rush")
+    c.post("/studio/DP9001/make")
     assert auto.reads == ["DP9001"]                                   # not read twice
     assert state.get_set(auto.app.db, "DP9001")["status"] == "saved"
 
 
-def test_a_rush_whose_read_fails_says_so(auto, monkeypatch):
+def test_a_make_whose_read_fails_says_so(auto, monkeypatch):
     from studio import facts as F, state
     monkeypatch.setattr(F, "read_documents", lambda *a: (_ for _ in ()).throw(RuntimeError("credit balance is too low")))
     _now_in_background(monkeypatch, auto.sp)
-    auto.app.login().post("/studio/DP9001/rush")
+    auto.app.login().post("/studio/DP9001/make")
     s = state.get_set(auto.app.db, "DP9001")
     assert s["status"] == "held" and "run out of credit" in s["message"] and "fill in" in s["message"]
     assert state.load(auto.app.db, "DP9001")["reading"] == "failed"
+
+
+# --- D130: nothing is made until a person asks ---------------------------------------------
+
+@pytest.fixture
+def asking(auto):
+    """The studio as it runs since 1 Dec 2026: the setting left at its default."""
+    from webapp import models
+    models.set_setting(auto.app.db, "studio_auto", "")
+    return auto
+
+
+def test_by_default_the_studio_makes_nothing_by_itself(asking, monkeypatch):
+    from studio import publish
+    assert asking.run() == [] and asking.reads == [] and asking.sp.calls == []
+    _now_in_background(monkeypatch, asking.sp)
+    assert publish.get_set(asking.app.db, "DP9001") is None
+    c = asking.app.login()
+    page = c.get("/studio").text
+    assert 'hx-post="/studio/DP9001/make?from=list"' in page and "Nothing is made until you ask" in page
+    edit = c.get("/studio/DP9001").text
+    assert "Not made yet." in edit and 'value="ads" checked' in edit and 'value="pack" checked' in edit
+    assert "out of date" in page                              # the glance counts those, not filling folders
+
+
+def test_making_only_the_info_pack_then_the_ads(asking, monkeypatch):
+    from studio import publish
+    _now_in_background(monkeypatch, asking.sp)
+    c = asking.app.login()
+    r = c.post("/studio/DP9001/make", data={"choose": "1"}, headers={"HX-Request": "true"})
+    assert "Tick the ads, the info pack or both" in r.text and asking.reads == []
+    r = c.post("/studio/DP9001/make", data={"choose": "1", "parts": "pack"}, headers={"HX-Request": "true"})
+    assert r.headers.get("HX-Refresh") == "true" and asking.reads == ["DP9001"]
+    assert asking.sp.calls == [("add", "Info Pack/DP9001 AUCTION INFO PACK.pdf")]   # no ads, QR or posting copy
+    s = publish.get_set(asking.app.db, "DP9001")
+    assert s["status"] == "saved" and s["parts"] == "pack"
+    assert "Make the ads too" in c.get("/studio/DP9001").text
+    asking.sp.calls.clear()
+    c.post("/studio/DP9001/make?parts=ads", headers={"HX-Request": "true"})
+    added = sorted(path for op, path in asking.sp.calls if op == "add")
+    assert added == ["Advertisements/DP9001 AUCTION AD 2.png", "Advertisements/DP9001 AUCTION AD.png",
+                     "Advertisements/DP9001 AUCTION BOARD.pdf", "Advertisements/DP9001 POSTING COPY.txt"]
+    assert asking.reads == ["DP9001"]                                     # not read twice
+    s = publish.get_set(asking.app.db, "DP9001")
+    assert s["parts"] == "ads,pack" and "too" not in c.get("/studio/DP9001").text.split("studio-sync", 1)[1].split("</section>", 1)[0]
+    asking.sp.calls.clear()
+    assert asking.run() == [] and asking.sp.calls == []
+
+
+def test_a_filed_set_that_changes_is_marked_out_of_date_and_a_person_updates_it(asking, mirror, monkeypatch):
+    from studio import publish
+    _now_in_background(monkeypatch, asking.sp)
+    c = asking.app.login()
+    c.post("/studio/DP9001/make", headers={"HX-Request": "true"})
+    assert publish.get_set(asking.app.db, "DP9001")["status"] == "saved" and asking.run() == []
+    asking.sp.calls.clear()
+    _set_auction(mirror.db, "DP9001", SOON + timedelta(days=7))
+    assert asking.run() == ["DP9001: out of date (the auction date changed)"]
+    assert asking.sp.calls == [] and asking.reads == ["DP9001"]          # nothing read or filed
+    assert "Out of date</span>" in c.get("/studio").text
+    page = c.get("/studio/DP9001").text
+    assert "Out of date in SharePoint." in page and "the auction date changed" in page and "Make it again" in page
+    c.post("/studio/DP9001/make", headers={"HX-Request": "true"})
+    assert sorted(asking.sp.calls) == [("replace", "DP9001 AUCTION AD 2.png"), ("replace", "DP9001 AUCTION AD.png")]
+    assert publish.get_set(asking.app.db, "DP9001")["outdated"] == "" and asking.reads == ["DP9001"]
+    assert asking.run() == []
+
+
+def test_her_edit_and_new_photos_show_as_out_of_date(asking, mirror, monkeypatch):
+    from studio import state
+    _now_in_background(monkeypatch, asking.sp)
+    c = asking.app.login()
+    c.post("/studio/DP9001/make", headers={"HX-Request": "true"})
+    row = state.load(asking.app.db, "DP9001")
+    state.save(asking.app.db, "DP9001", facts={**row["facts"], "subline": "MACADAMIA AND AVOCADO FARM"},
+               edited=row["edited"] | {"subline"}, by="marketing@dynamicauctioneers.co.za")
+    assert "the words changed" in c.get("/studio/DP9001").text           # on the page at once
+    _add_item(mirror.db, "Media/Photos/Overall/orchard.jpg", "fresh9")
+    assert asking.run() == ["DP9001: out of date (new photos came into the folder; the words changed)"]
+
+
+def test_waiting_notes_from_when_it_worked_by_itself_are_cleared(asking):
+    from studio import state
+    state.set_status(asking.app.db, "DP9001", status="waiting", message="To make it now, press Make.")
+    asking.run()
+    assert state.get_set(asking.app.db, "DP9001")["status"] == ""
+
+
+def test_what_changed_is_said_in_words():
+    from studio import publish
+    then = publish.snapshot({"mode": "auction", "facts": {"price": "R1", "auction_date": "1 JAN", "headline": "A"}},
+                            {"hero": "x"})
+    now = {"mode": "auction", "facts": {"price": "R2", "auction_date": "1 JAN", "headline": "B"}}
+    assert publish.what_changed(now, {"hero": "y"}, then) == ["the price changed", "the words changed", "the photos changed"]
+    assert publish.what_changed(now, {}, "") == ["something in it changed"]
 
 
 # --- a change asked for in her own words -------------------------------------------------

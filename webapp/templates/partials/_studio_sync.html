@@ -1,16 +1,22 @@
 {% import '_macros.html' as ui %}
 {%- set st = set.status if set else '' -%}
-<section class="panel studio-sync studio-sync--{{ st or 'none' }}" id="studio-sync"
+{%- if st == 'waiting' and not by_itself %}{% set st = '' %}{% endif -%}
+{%- set stale_set = st == 'saved' and outdated -%}
+<section class="panel studio-sync studio-sync--{{ 'outdated' if stale_set else (st or 'none') }}" id="studio-sync"
   {% if st == 'saving' %}hx-get="/studio/{{ p.ref }}/publish-status" hx-trigger="every 3s" hx-target="#studio-sync" hx-swap="outerHTML"{% endif %}>
   <div class="studio-read__row">
     {% if st == 'saving' %}
       <span class="spinner" aria-hidden="true"></span>
-      <span><strong>{{ 'Rushing it…' if set.message.startswith('Rushed') else 'Saving to SharePoint…' }}</strong><br><span class="muted">{% if set.message %}{{ set.message[8:] if set.message.startswith('Rushed: ') else set.message }}{% else %}Making the files and putting them in the property's folder. Under a minute.{% endif %}</span></span>
+      <span><strong>{{ 'Making it…' if set.message.startswith('Making: ') else 'Saving to SharePoint…' }}</strong><br><span class="muted">{% if set.message %}{{ set.message[8:] if set.message.startswith('Making: ') else set.message }}{% else %}Making the files and putting them in the property's folder. Under a minute.{% endif %}</span></span>
     {% else %}
       <span>
-        {% if st == 'saved' %}
+        {% if stale_set %}
+          <strong class="t-block">Out of date in SharePoint.</strong> <span class="muted">Since it was saved, {{ outdated|join('; ') }}.</span><br>
+          <span class="muted">The studio doesn't change the files by itself. Check the words and photos, then press Make it again to update them in the folder.</span>
+        {% elif st == 'saved' %}
           <strong>In SharePoint.</strong> <span class="muted">{{ set.message }}</span><br>
-          <span class="muted">When the price or auction date changes on the sheets, or you change something here, the studio saves it again by itself within 15 minutes.</span>
+          {% if by_itself %}<span class="muted">When the price or auction date changes on the sheets, or you change something here, the studio saves it again by itself within 15 minutes.</span>
+          {% else %}<span class="muted">If the price or auction date changes, or you change something here, this says so. The files in SharePoint only change when you press Make it again.</span>{% endif %}
         {% elif st == 'waiting' %}
           <strong>Waiting for the folder.</strong> <span class="muted">{{ set.message }}</span>
         {% elif st == 'complete' %}
@@ -21,20 +27,48 @@
           <strong class="t-block">Saving didn't finish.</strong> <span class="muted">{{ set.message }}</span>
         {% elif st == 'ready' or not can_save %}
           <strong>Ready.</strong> <span class="muted">The studio can't save to SharePoint yet, so download the set for now.</span>
+        {% elif by_itself %}
+          <strong>Not in SharePoint yet.</strong> <span class="muted">The studio makes and saves properties waiting on an ad by itself once their folder has documents and photos and nothing new has arrived for a day. Make does this one now, with what the folder holds.</span>
         {% else %}
-          <strong>Not in SharePoint yet.</strong> <span class="muted">The studio makes and saves properties waiting on an ad by itself once their folder has documents and photos and nothing new has arrived for a day. Rush makes this one now, with what the folder holds.</span>
+          <strong>Not made yet.</strong> <span class="muted">The studio only makes a property's files when you ask. Check the words and photos first if you like, then choose what to make; it goes into the property's SharePoint folder.</span>
         {% endif %}
         {% if set and set.folder_url %}<br><a href="{{ set.folder_url }}" target="_blank" rel="noopener">Open the folder in SharePoint</a>{% endif %}
       </span>
-      {% if st in ('', 'waiting') %}
-      <button class="btn btn--primary btn--sm" hx-post="/studio/{{ p.ref }}/rush" hx-swap="none" title="Read the documents if needed, choose the photos and save the set now, without waiting">
-        {{ ui.icon('bolt', 'icon--sm') }}<span>Rush: make it now</span></button>
+      {% if stale_set %}
+      <button class="btn btn--primary btn--sm" hx-post="/studio/{{ p.ref }}/make" hx-swap="none" title="Read any new documents, choose any new photos, and replace the files in SharePoint">
+        {{ ui.icon('sparkles', 'icon--sm') }}<span>Make it again</span></button>
+      {% elif st in ('', 'waiting') %}
       {% elif can_save %}
       <button class="btn {{ 'btn--ghost' if st == 'saved' else 'btn--primary' }} btn--sm" hx-post="/studio/{{ p.ref }}/publish" hx-target="#studio-sync" hx-swap="outerHTML">
         {{ ui.icon('send', 'icon--sm') }}<span>{{ 'Save again now' if st == 'saved' else ('Checked, save to SharePoint' if st == 'held' else 'Save to SharePoint') }}</span></button>
       {% endif %}
     {% endif %}
   </div>
+  {% if st in ('', 'waiting') %}
+  <form class="studio-make" hx-post="/studio/{{ p.ref }}/make" hx-target="find .studio-make__note" hx-swap="innerHTML">
+    <input type="hidden" name="choose" value="1">
+    <div class="studio-make__parts">
+    {% for o in make_options %}
+      <label class="studio-make__part{{ ' is-off' if not o.can else '' }}">
+        <input type="checkbox" name="parts" value="{{ o.key }}" {{ 'checked' if o.tick else '' }} {{ 'disabled' if not o.can else '' }}>
+        <span><b>{{ o.label }}</b><br><span class="muted">{% if o.can %}{{ o.what }}{% if o.team %} (the team's own are in the folder, these would go beside them){% endif %}{% else %}the team's own {{ 'info pack is' if o.key == 'pack' else 'ads are' }} in the folder{% endif %}</span></span>
+      </label>
+    {% endfor %}
+    </div>
+    <div class="studio-make__go">
+      <span class="studio-make__note t-block" aria-live="polite"></span>
+      <button class="btn btn--primary btn--sm" type="submit" title="Read the documents if needed, choose the photos, make what is ticked and save it in the property's folder">
+        {{ ui.icon('sparkles', 'icon--sm') }}<span>{{ 'Make and save to SharePoint' if can_save else 'Make it' }}</span></button>
+    </div>
+  </form>
+  {% elif st in ('saved', 'complete') and more_parts and can_save and not stale_set %}
+  <div class="studio-make__more">
+    {% for o in more_parts %}
+    <button class="btn btn--ghost btn--sm" hx-post="/studio/{{ p.ref }}/make?parts={{ o.key }}" hx-swap="none" title="{{ o.what|capitalize }}">
+      {{ ui.icon('sparkles', 'icon--sm') }}<span>Make {{ 'the info pack' if o.key == 'pack' else 'the ads' }} too</span></button>
+    {% endfor %}
+  </div>
+  {% endif %}
   {% if set_files %}
   <details class="studio-docs"><summary class="muted">Files the studio saved ({{ set_files|length }})</summary>
     <ul>{% for name, f in set_files.items() %}
