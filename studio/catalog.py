@@ -171,7 +171,7 @@ def sold_together(prop: Property, all_items: list[Item], sibs: list[str]) -> boo
     one ad, "REF: DP2956") or one by one (DP2655.2/.3/.4: an ad each). The team's own
     ads say it best: named for a sub-file means one by one, named for the main number
     only means together. Without ads, the sheets carrying the same price on every file
-    (the lot's price) means together."""
+    (the lot's price) means together. ``all_items``: the whole folder (``folder_items``)."""
     if not sibs:
         return False
     base = prop.ref.split(".")[0][2:]
@@ -206,6 +206,44 @@ def _ref_key(p: Property) -> tuple:
 
 
 def items(prop: Property) -> list[Item]:
+    """What in the property folder is this file's: everything, except that portions sharing
+    a folder and marketed one by one leave out what the team labelled for another portion
+    (``own``)."""
+    return own(prop, folder_items(prop))
+
+
+def portions_named(text: str, base: str) -> set[str]:
+    """The portions of property number ``base`` a path names: "Overall/2955.2 Unit 18" ->
+    {"2"}, "DP2955.2 & .3 - Info Pack.pdf" -> {"2", "3"}, "Overall/IMG_1.jpg" -> set()."""
+    out: set[str] = set()
+    for m in re.finditer(rf"(?<![\d.]){re.escape(base)}\.(\d+)(?!\d|\.\d)((?:\s*(?:&|AND|,|/|\+)\s*(?:DP)?\s*(?:{re.escape(base)})?\.\d+(?!\d))*)",
+                         text, re.I):
+        out.add(m.group(1))
+        out.update(re.findall(r"\.(\d+)", m.group(2)))
+    return out
+
+
+def own(prop: Property, all_items: list[Item], sibs: Optional[list[str]] = None) -> list[Item]:
+    """A portion's own files out of its folder. DP2955.1, .2 and .3 share one folder and are
+    marketed one by one; the team keeps each one's photos, documents and ads under its
+    number ("Media/Photos/Overall/2955.2 Unit 18", "2955.3 - OTP.pdf", "Advertisements/
+    DP2955.1"), and the studio gave .1 all 258 photos of the three (Nikki, 2 Dec 2026).
+    Files labelled for another portion are left out; unlabelled ones are shared. Portions
+    marketed together (DP2956.1 and .2) keep everything."""
+    base, _, sub = prop.number.partition(".")
+    if not sub or not base.isdigit():
+        return all_items
+    if sold_together(prop, all_items, siblings(prop) if sibs is None else sibs):
+        return all_items
+    out = []
+    for i in all_items:
+        named = portions_named(i.rel, base)
+        if not named or sub in named:
+            out.append(i)
+    return out
+
+
+def folder_items(prop: Property) -> list[Item]:
     """Everything under the property folder, files and folders."""
     lo, hi = prop.folder + "/", prop.folder + "0"
     with _connect() as conn:
@@ -367,7 +405,8 @@ def kit(all_items: list[Item]) -> dict[str, bool]:
 
 
 def kits_for(props: list[Property]) -> dict[str, dict[str, bool]]:
-    """``kit`` for many properties in one query (the home list)."""
+    """``kit`` for many properties in one query (the home list), by ref: portions sharing
+    a folder each see only their own files (``own``)."""
     roots = sorted({p.folder.rsplit("/", 1)[0] for p in props})
     found: dict[str, list[Item]] = {p.folder: [] for p in props}
     with _connect() as conn:
@@ -382,7 +421,11 @@ def kits_for(props: list[Property]) -> dict[str, dict[str, bool]]:
                 if folder in found:
                     found[folder].append(Item(r["drive_id"], r["item_id"], r["name"], r["path"],
                                               r["path"][len(folder) + 1:], False, r["size"] or 0, r["modified"] or 0))
-    return {folder: kit(its) for folder, its in found.items()}
+    sharing: dict[str, list[str]] = {}
+    for p in props:
+        sharing.setdefault(p.folder, []).append(p.ref)
+    return {p.ref: kit(own(p, found.get(p.folder, []), sorted(r for r in sharing[p.folder] if r != p.ref)))
+            for p in props}
 
 
 _MASTER = re.compile(r"\b([A-Z]{1,2})\s?(\d{2,5})\s?[_/ ]\s?(\d{2}|20\d{2})\b")

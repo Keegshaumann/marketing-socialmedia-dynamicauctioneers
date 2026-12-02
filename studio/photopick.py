@@ -36,8 +36,8 @@ GALLERY = 24     # the pack's photo pages, and the photos it fills spare room wi
 
 
 class Picks(BaseModel):
-    aerial: str = Field(description="Label of the auction advert's full-bleed background")
-    hero: str = Field(description="Label of the for-sale advert's full-bleed background")
+    aerial: str = Field(description="Label of the aerial: the info pack's cover, the SAIA banner and app icon")
+    hero: str = Field(description="Label of the adverts' full-bleed background (for sale and auction)")
     photo1: str = Field(description="Label of the first supporting photo")
     photo2: str = Field(description="Label of the second supporting photo")
     photo3: str = Field(description="Label of the third supporting photo")
@@ -50,10 +50,12 @@ folder: inspection photos, valuer photos, and sometimes Google Earth captures wi
 in red. Each photo is labelled P1, P2, ... and shown after its folder path.
 
 Choose, by label:
-- aerial: the AUCTION advert's full-bleed background. A true aerial (drone shot, or a Google Earth \
-capture with the boundary) if there is one; otherwise the best wide exterior showing the whole property.
-- hero: the FOR SALE advert's full-bleed background. The best exterior: the front of the house or \
-building, the street view, or the farm's landscape. An aerial only when there is no good exterior.
+- aerial: the information pack's cover and overview, and the SAIA banner's and app icon's background. \
+A true aerial (drone shot, or a Google Earth capture with the boundary) if there is one; otherwise the \
+best wide exterior showing the whole property.
+- hero: the adverts' full-bleed background, the same photo on the FOR SALE and the AUCTION advert. The \
+best exterior: the front of the house or building, the street view, or the farm's landscape. A true \
+aerial with the boundary when the property is land or a vacant stand, or has no good exterior.
 - photo1, photo2 and photo3: the three supporting photos shown in a block beside the features on both \
 adverts, all different from hero and aerial and from each other, and varied: what a buyer cares about \
 most (the front or street view, the main living area, the kitchen, a pool, garden or view, a second \
@@ -177,8 +179,9 @@ class Rechosen(Picks):
 
 WISH = """This time the marketer has asked, in her own words, for a change to the photos. You are given \
 the photos and the current choice for each slot. Change only what her request asks for, keep every other slot \
-exactly as it is (same label), and list the slots you changed in "changed". On an AUCTION set the advert's \
-background is the aerial slot; on a FOR SALE set it is the hero slot. "The small photos" or "the photos beside \
+exactly as it is (same label), and list the slots you changed in "changed". The adverts' \
+background (for sale and auction alike) is the hero slot; the aerial slot is the info pack's cover and the \
+SAIA banner and app icon. "The small photos" or "the photos beside \
 the features" are photo1, photo2 and photo3. "The pack" or "the info pack" is the gallery. Her request wins over \
 the rules above (if she wants a photo you would not choose, use it), but never invent a label. When no photo \
 fits what she asked for, change nothing."""

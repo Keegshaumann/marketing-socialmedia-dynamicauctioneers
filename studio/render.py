@@ -290,7 +290,9 @@ def photo_picks(photos: dict, all_photos: list[Item]) -> dict:
 def ad_photo_ids(picks: dict, auction: bool) -> tuple[Optional[str], list[str]]:
     """The ad's background and the (up to) three photos in the block beside the
     features, all different."""
-    background = (picks.get("aerial") or picks.get("hero")) if auction else (picks.get("hero") or picks.get("aerial"))
+    # One background for both: the team's for sale and auction versions of an ad are the same
+    # picture with the sale line changed (Nikki, 2 Dec 2026). ``auction`` is kept for callers.
+    background = picks.get("hero") or picks.get("aerial")
     extras: list[str] = []
     for item_id in [picks.get("photo1"), picks.get("photo2"), picks.get("photo3"),
                     *picks.get("gallery", []), picks.get("hero"), picks.get("aerial")]:

@@ -75,7 +75,9 @@ def _load(request: Request, prop: catalog.Property, items: list[catalog.Item]) -
 
 _stale = prepare.stale
 
-SLOT_LABELS = {"hero": "Background", "aerial": "Auction background", "photo1": "Photo 1", "photo2": "Photo 2",
+# One background for the ads in both modes (Nikki, 2 Dec 2026); the aerial is the pack's cover,
+# the SAIA banner's and the app icon's.
+SLOT_LABELS = {"hero": "Background", "aerial": "Aerial", "photo1": "Photo 1", "photo2": "Photo 2",
                "photo3": "Photo 3"}
 
 
@@ -92,11 +94,11 @@ def studio_home(request: Request, user=Depends(_can)):
     sets = publish.all_sets(_db(request))
 
     def row(p):
-        return {"p": p, "kit": kits.get(p.folder, {}), "worked": worked.get(p.ref), "set": sets.get(p.ref),
+        return {"p": p, "kit": kits.get(p.ref, {}), "worked": worked.get(p.ref), "set": sets.get(p.ref),
                 "need": need.get(p.ref, "")}
 
     upcoming = sorted((p for p in props if p.auction_date and p.auction_date >= today), key=lambda p: p.auction_date)
-    need = {p.ref: auto.needs_ad(p, kits.get(p.folder, {}), today) for p in props}
+    need = {p.ref: auto.needs_ad(p, kits.get(p.ref, {}), today) for p in props}
     waiting = [p for p in props if need[p.ref] == "waiting"]
     upcoming_rest = [p for p in upcoming if p not in waiting]
     no_ad = [p for p in props if need[p.ref] == "no_ad"]

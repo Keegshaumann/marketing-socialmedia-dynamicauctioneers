@@ -128,9 +128,9 @@ def test_kit_sees_what_is_already_in_the_folder(mirror):
     props = catalog.open_properties()
     kits = catalog.kits_for(props)
     rhede, flat = catalog.get("DP9001"), catalog.get("DP9002")
-    assert kits[rhede.folder]["saia"] and not kits[rhede.folder]["auction_ad"]
-    assert kits[flat.folder]["forsale_ad"] and kits[flat.folder]["infopack"]
-    assert catalog.kit(catalog.items(flat)) == kits[flat.folder]
+    assert kits[rhede.ref]["saia"] and not kits[rhede.ref]["auction_ad"]
+    assert kits[flat.ref]["forsale_ad"] and kits[flat.ref]["infopack"]
+    assert catalog.kit(catalog.items(flat)) == kits[flat.ref]
 
 
 def test_master_ref_comes_from_a_correspondence_file_name(mirror):
@@ -686,8 +686,8 @@ def test_what_needs_an_ad(mirror):
     from studio import auto as A, catalog
     props = {p.ref: p for p in catalog.open_properties()}
     kits = catalog.kits_for(list(props.values()))
-    assert A.needs_ad(props["DP9001"], kits[props["DP9001"].folder], date.today()) == "waiting"
-    assert A.needs_ad(props["DP9002"], kits[props["DP9002"].folder], date.today()) == ""   # has its for sale ad
+    assert A.needs_ad(props["DP9001"], kits["DP9001"], date.today()) == "waiting"
+    assert A.needs_ad(props["DP9002"], kits["DP9002"], date.today()) == ""   # has its for sale ad
     assert A.folder_ready(catalog.items(props["DP9001"]))
     assert not A.folder_ready(catalog.items(props["DP9002"]))          # one photo, no documents
 
@@ -1029,7 +1029,7 @@ def test_the_ad_has_a_background_and_three_more_photos(mirror):
     assert "photo3" in picks
     for mode in ("auction", "forsale"):
         ctx = render.context(catalog.get("DP9001"), {}, picks, mode, lambda i, size: f"src:{i}")
-        background = picks.get("aerial") if mode == "auction" else picks.get("hero")
+        background = picks.get("hero")                       # the same in both (Nikki, 2 Dec 2026)
         assert len(ctx["extras"]) == 3 and f"src:{background}" not in ctx["extras"]
         assert len(set(ctx["extras"])) == 3
 
@@ -1566,18 +1566,18 @@ def test_asking_for_other_photos_places_them_as_hers(app, monkeypatch):
 
     def fake_rechoose(prop, photos, auction, wish, current):
         seen.update(wish=wish, auction=auction)
-        return {"aerial": by_name["orchard.jpg"]}
+        return {"hero": by_name["orchard.jpg"]}          # the ads' background, auction or not
     monkeypatch.setattr(photopick, "rechoose", fake_rechoose)
     c, r, _ = _ask(app, monkeypatch, _answer(photos="the orchard as the background"), ref="DP9001",
                    text="Use the orchard photo as the background")
     assert seen == {"wish": "the orchard as the background", "auction": True}
     row = state.load(app.db, "DP9001")
-    assert row["photos"]["aerial"] == by_name["orchard.jpg"]
-    assert "Changed: Background (auction)" in r.text
+    assert row["photos"]["hero"] == by_name["orchard.jpg"]
+    assert "Changed: Background (the ads, for sale and auction)" in r.text
     # undo takes her placed photo away again, so the earlier choice shows
     from studio import ask as A
     c.post(f"/studio/DP9001/ask/{A.latest(app.db, 'DP9001')['id']}/undo")
-    assert "aerial" not in state.load(app.db, "DP9001")["photos"]
+    assert "hero" not in state.load(app.db, "DP9001")["photos"]
 
 
 def test_an_odd_number_of_features_is_evened_and_she_is_told(app, monkeypatch):
@@ -1905,6 +1905,43 @@ def test_the_long_logo_is_the_teams_own_artwork(mirror):
             assert ">DYNAMIC<" not in markup, kind
             want = word if kind == "ad2" else "auctioneers"
             assert render.long_logo(want) in markup, (kind, mode)
+
+
+def test_portions_marketed_one_by_one_see_only_their_own_files(mirror):
+    # Nikki, 2 Dec 2026: DP2955.1, .2 and .3 share one folder, each with its own photo folder
+    # ("Overall/2955.2 Unit 18"), and the studio showed .1 all 258 photos of the three.
+    from studio import catalog
+    conn = sqlite3.connect(mirror.db)
+    d = json.loads(conn.execute("SELECT data FROM files WHERE id = 'DP9001'").fetchone()[0])
+    for ref in ("DP9001.1", "DP9001.2"):
+        conn.execute("INSERT INTO files VALUES (?, 'property', 'open', ?)", (ref, json.dumps(d)))
+    folder = f"{AAA}/9001 - RHEDE BOERDERY BK_BR_"
+    for n, rel in enumerate(("Media/Photos/Overall/9001.1 Erf 12/one.jpg", "Media/Photos/Overall/9001.2 Unit 4/two.jpg",
+                             "Media/Photos/To be used/9001.2 - UNIT 4/two-b.jpg", "OTP & ROA/9001.2 - OTP.pdf",
+                             "Info Pack/DP9001.1 & .2 - Info Pack.pdf", "Advertisements/DP9001.2/DP9001.2 FOR SALE AD.png")):
+        conn.execute("INSERT INTO items VALUES ('drv', ?, ?, 0, 3.0, 90000, NULL, ?)",
+                     (f"p{n}", rel.rsplit("/", 1)[-1], f"{folder}/{rel}"))
+    conn.commit()
+    conn.close()
+    one, two = catalog.get("DP9001.1"), catalog.get("DP9001.2")
+    names = lambda p: {i.name for i in catalog.items(p)}
+    assert {"one.jpg", "DP9001.1 & .2 - Info Pack.pdf"} <= names(one)
+    assert not {"two.jpg", "two-b.jpg", "9001.2 - OTP.pdf", "DP9001.2 FOR SALE AD.png"} & names(one)
+    assert {"two.jpg", "two-b.jpg", "9001.2 - OTP.pdf", "DP9001.2 FOR SALE AD.png"} <= names(two)
+    assert "one.jpg" not in names(two)
+    assert "house.jpg" in names(one) and "house.jpg" in names(two)            # unlabelled: shared
+    assert len(catalog.folder_items(one)) == len(catalog.folder_items(two)) > len(catalog.items(one))
+    kits = catalog.kits_for(catalog.open_properties())
+    assert kits["DP9001.2"]["forsale_ad"] and not kits["DP9001.1"]["forsale_ad"]
+    assert catalog.items(catalog.get("DP9001")) == catalog.folder_items(catalog.get("DP9001"))  # no portion: all
+    assert catalog.portions_named("Valuation 2025.10.03.pdf", "2025") == set()                   # a date
+
+
+def test_for_sale_and_auction_ads_share_one_background():
+    # Nikki, 2 Dec 2026: "the same for sale ad will just change to auction".
+    from studio import render
+    picks = {"hero": "front", "aerial": "air", "photo1": "a", "photo2": "b", "photo3": "c"}
+    assert render.ad_photo_ids(picks, auction=True) == render.ad_photo_ids(picks, auction=False) == ("front", ["a", "b", "c"])
 
 
 def test_old_and_sold_files_are_not_the_teams_current_ads(mirror):

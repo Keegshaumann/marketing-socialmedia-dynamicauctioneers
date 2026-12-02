@@ -546,7 +546,7 @@ def _documents_content(prop: Property, items: list[Item], sheets: dict) -> list[
     known = "\n".join(f"- {k}: {v}" for k, v in sheets.items() if v)
     sale = "It is going to AUCTION." if prop.is_auction else "It is FOR SALE by offers (not an auction) unless the documents say otherwise."
     shared = catalog.siblings(prop)
-    if shared and catalog.sold_together(prop, items, shared):
+    if shared and catalog.sold_together(prop, catalog.folder_items(prop), shared):
         sale += (f"\nThis folder holds {', '.join(sorted(shared + [prop.ref]))}, marketed together as one "
                  f"property: describe them together (the whole extent, every dwelling on them).")
     elif shared:
