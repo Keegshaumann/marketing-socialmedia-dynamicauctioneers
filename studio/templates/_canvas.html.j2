@@ -29,6 +29,16 @@ body{font-family:'Montserrat',sans-serif;color:#fff;-webkit-font-smoothing:antia
 .grp{border:2px solid var(--goldline);border-radius:12px;padding:6px 16px 10px;display:flex;flex-direction:column;justify-content:space-evenly;gap:4px;background:rgba(0,0,0,.25)}
 .grp__t{align-self:flex-end;font-weight:800;letter-spacing:.08em;color:#e3c37a;line-height:1;margin-bottom:-4px}
 .tshadow{text-shadow:0 3px 10px rgba(0,0,0,.65)}
+/* Heading lines as the team sets them (Nikki, DP2930, 2 Dec 2026): every line starts and ends at the
+   same points and the gaps between them are even. Each line's box is its capitals (line-height .74 is
+   Montserrat's cap height plus a hair), padded so commas and bars still take the gold, and the stack's
+   script stretches each line to the stack's width. */
+.stack{display:flex;flex-direction:column;align-items:stretch}
+.stack > .hl{white-space:nowrap;line-height:.74;padding:.16em 0;margin:-.16em 0}
+.stack > .hl > span{display:inline-block}
+/* the clean flat gold of the team's titles (PROPERTY FEATURES:), not the shaded one */
+.goldflat{background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:.07em}
+.pill{background:#fff;color:#111;border-radius:22px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 20px;box-shadow:0 6px 14px rgba(0,0,0,.45)}
 {% block css %}{% endblock %}
 </style></head>
 <body>
@@ -41,14 +51,62 @@ body{font-family:'Montserrat',sans-serif;color:#fff;-webkit-font-smoothing:antia
       // glyphs poke above and below the line box, which is not overflow. A
       // wrapping block has to fit inside its height.
       var s = parseFloat(getComputedStyle(el).fontSize), min = parseFloat(el.dataset.min || 12), i = 0;
-      var oneLine = el.classList.contains('fit');
+      var oneLine = el.classList.contains('fit'), start = s;
       function over() {
         return el.scrollWidth > el.clientWidth + 1 || (!oneLine && el.scrollHeight > el.clientHeight + 1);
       }
       while (over() && s > min && i < 400) { s -= 1; el.style.fontSize = s + 'px'; i++; }
+      // [data-drop]: a list ("UNIT 22 LEMNOS CENTRE, 2 ADAM TAS STREET, VANDERBIJL PARK..., GAUTENG")
+      // that still doesn't fit at its smallest loses its last part until it does.
+      while (el.dataset.drop && over() && i < 800) {
+        var parts = el.textContent.split(el.dataset.drop);
+        if (parts.length < 2) break;
+        el.textContent = parts.slice(0, -1).join(el.dataset.drop);
+        s = start; el.style.fontSize = s + 'px';
+        while (over() && s > min && i < 800) { s -= 1; el.style.fontSize = s + 'px'; i++; }
+        i++;
+      }
     });
   }
-  function done() { fit(); document.body.dataset.ready = '1'; }
+  // [data-stack]: its [data-line] children fill the stack's width exactly. A line too long shrinks; a
+  // short one grows up to data-grow times its size, then opens its letter spacing (at most .3em);
+  // one that still can't reach across is centred instead.
+  // If the lines then outgrow the stack's height, all of them come down together.
+  function stacks() {
+    document.querySelectorAll('[data-stack]').forEach(function (box) {
+      var lines = [].slice.call(box.querySelectorAll('[data-line]'));
+      var W = box.clientWidth;
+      function width(span) { return span.getBoundingClientRect().width; }
+      function set(el, scale) {
+        var span = el.firstElementChild, base = parseFloat(el.dataset.base), min = parseFloat(el.dataset.min || 16);
+        var grow = parseFloat(el.dataset.grow || box.dataset.grow || 1.25) * scale, s = Math.round(base * scale), i = 0;
+        span.style.letterSpacing = '0px'; span.style.marginRight = '0px';
+        el.style.fontSize = s + 'px';
+        while (width(span) > W && s > min && i++ < 300) { s -= 1; el.style.fontSize = s + 'px'; }
+        while (width(span) < W && s + 1 <= base * grow && i++ < 600) {
+          el.style.fontSize = (s + 1) + 'px';
+          if (width(span) > W) { el.style.fontSize = s + 'px'; break; }
+          s += 1;
+        }
+        var n = Array.from(span.textContent.trim()).length, gap = W - width(span);
+        el.style.textAlign = '';
+        if (n > 1 && gap > 0.5) {
+          var ls = gap / (n - 1);
+          if (ls > s * 0.3) {
+            // too short to reach across even spaced out: centred, lightly spaced, as the team
+            // sets a lone place name under a full line (HOUGHTON, DP2936)
+            ls = s * 0.12; el.style.textAlign = 'center';
+          }
+          span.style.letterSpacing = ls + 'px'; span.style.marginRight = (-ls) + 'px';
+        }
+      }
+      lines.forEach(function (el) { el.dataset.base = el.dataset.base || parseFloat(getComputedStyle(el).fontSize); });
+      var scale = 1, k = 0;
+      do { lines.forEach(function (el) { set(el, scale); }); scale -= 0.03; }
+      while (box.scrollHeight > box.clientHeight + 1 && scale > 0.6 && k++ < 15);
+    });
+  }
+  function done() { stacks(); fit(); document.body.dataset.ready = '1'; }
   var waiting = [].slice.call(document.images).filter(function (i) { return !i.complete; })
     .map(function (i) { return new Promise(function (r) { i.onload = i.onerror = r; }); });
   Promise.all([document.fonts.ready].concat(waiting)).then(done);

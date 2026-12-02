@@ -1937,6 +1937,24 @@ def test_portions_marketed_one_by_one_see_only_their_own_files(mirror):
     assert catalog.portions_named("Valuation 2025.10.03.pdf", "2025") == set()                   # a date
 
 
+def test_the_ads_headings_title_and_location_as_nikki_asked():
+    # Nikki, DP2930, 2 Dec 2026: heading lines evenly spaced and starting and ending at the same
+    # points; "PROPERTY FEATURES:" not a dirty gold; the location on one line under the features box.
+    from studio import render
+    from studio.catalog import Property
+    prop = Property(ref="DP9001", name="X", folder="F", status="")
+    f = {"headline": "VANDERBIJLPARK | GAUTENG", "subline": "1 BEDROOM APARTMENT", "headline2": "IN LEMNOS CENTRE",
+         "address": "UNIT 22 LEMNOS CENTRE, 2 ADAM TAS STREET, VANDERBIJL PARK SOUTH EAST NO 1, GAUTENG",
+         "features": [{"icon": "bed", "text": "1 BEDROOM"}]}
+    for mode in ("forsale", "auction"):
+        html = render.html("ad", render.context(prop, f, {}, mode, lambda i, s: ""))
+        assert html.count('" data-line ') == 3 and "data-stack " in html      # the heading lines, not the script
+        assert 'class="goldflat"' in html and "PROPERTY FEATURES:" in html
+    html = render.html("ad", render.context(prop, f, {}, "forsale", lambda i, s: ""))
+    assert 'data-drop=", "' in html and "VANDERBIJL PARK SOUTH EAST NO 1" in html
+    assert render.html("ad2", render.context(prop, f, {}, "forsale", lambda i, s: "")).count('" data-line ') == 3
+
+
 def test_for_sale_and_auction_ads_share_one_background():
     # Nikki, 2 Dec 2026: "the same for sale ad will just change to auction".
     from studio import render

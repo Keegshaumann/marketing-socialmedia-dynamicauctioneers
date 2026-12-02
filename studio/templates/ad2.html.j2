@@ -36,11 +36,11 @@
   <img src="{{ long_logo('auctioneers' if auction else 'realestate') }}" style="height:100px">
 </div>
 
-<div class="abs rv-head" style="left:54px;top:180px;width:972px;height:216px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start">
-  <div class="h1 goldtext glow fit" data-fit data-min="34" style="font-size:60px;height:66px;width:972px">{{ f.headline | nb }}</div>
-  {% if f.subline %}<div class="h2 fit tshadow" data-fit data-min="24" style="font-size:40px;height:46px;margin-top:2px;width:972px">{{ f.subline | nb }}</div>{% endif %}
-  {% if f.headline2 %}<div class="h1 goldtext glow fit" data-fit data-min="22" style="font-size:34px;height:40px;margin-top:2px;width:972px">{{ f.headline2 | nb }}</div>{% endif %}
-  {% if f.badge %}<div class="badge fit rv-shine" data-fit data-min="20" style="height:48px;max-width:700px;font-size:30px;margin-top:10px;flex:none">{{ f.badge | nb }}</div>{% endif %}
+<div class="abs rv-head stack" data-stack data-grow="1.6" style="left:54px;top:180px;width:972px;height:216px;justify-content:center;gap:16px">
+  <div class="h1 hl goldtext glow" data-line data-min="30" style="font-size:60px"><span>{{ f.headline | nb }}</span></div>
+  {% if f.subline %}<div class="h2 hl tshadow" data-line data-min="22" style="font-size:44px"><span>{{ f.subline | nb }}</span></div>{% endif %}
+  {% if f.headline2 %}<div class="h1 hl goldtext glow" data-line data-min="20" style="font-size:38px"><span>{{ f.headline2 | nb }}</span></div>{% endif %}
+  {% if f.badge %}<div class="badge fit rv-shine" data-fit data-min="20" style="height:48px;max-width:700px;font-size:30px;margin-top:-2px;flex:none;align-self:flex-start">{{ f.badge | nb }}</div>{% endif %}
 </div>
 
 <div class="abs frame rv-main" style="left:54px;top:404px;width:652px;height:{{ ph }}px">

@@ -35,24 +35,25 @@
 {# ---------------------------------- FOR SALE ---------------------------------- #}
 <div class="abs shield" style="left:58px;top:44px;width:236px;height:272px"><img src="{{ logo('realestate-on-light') }}"></div>
 
-<div class="abs" style="left:322px;top:60px;width:722px">
-  <div class="h1 goldtext glow fit" data-fit data-min="34" style="font-size:66px;height:76px;padding-top:2px">{{ f.headline | nb }}</div>
-  {% if f.subline %}<div class="h2 fit tshadow" data-fit data-min="28" style="font-size:52px;height:60px;margin-top:2px">{{ f.subline | nb }}</div>{% endif %}
-  {% if f.headline2 %}<div class="h1 goldtext glow fit" data-fit data-min="28" style="font-size:54px;height:62px;margin-top:2px">{{ f.headline2 | nb }}</div>{% endif %}
+<div class="abs stack" data-stack style="left:322px;top:58px;width:722px;height:190px;justify-content:center;gap:18px">
+  <div class="h1 hl goldtext glow" data-line data-grow="1.5" data-min="30" style="font-size:66px"><span>{{ f.headline | nb }}</span></div>
+  {% if f.subline %}<div class="h2 hl tshadow" data-line data-min="24" style="font-size:52px"><span>{{ f.subline | nb }}</span></div>{% endif %}
+  {% if f.headline2 %}<div class="h1 hl goldtext glow" data-line data-min="24" style="font-size:50px"><span>{{ f.headline2 | nb }}</span></div>{% endif %}
 </div>
-{% if f.badge %}<div class="abs badge fit" data-fit data-min="22" style="right:38px;top:262px;height:62px;max-width:560px;font-size:40px">{{ f.badge | nb }}</div>{% endif %}
+{% if f.badge %}<div class="abs badge fit" data-fit data-min="22" style="right:36px;top:262px;height:62px;max-width:560px;font-size:40px">{{ f.badge | nb }}</div>{% endif %}
 
-<div class="abs box" style="left:54px;top:344px;width:552px;height:756px;padding:22px 28px 24px;display:flex;flex-direction:column">
-  <div class="goldtext glow" style="font-weight:900;font-size:38px;text-align:center;height:48px">PROPERTY FEATURES:</div>
+<div class="abs box" style="left:54px;top:344px;width:552px;height:756px;padding:22px 28px 34px;display:flex;flex-direction:column">
+  <div class="goldflat" style="font-weight:800;font-size:36px;text-align:center;height:48px;line-height:48px">PROPERTY FEATURES:</div>
   <div style="flex:1;display:flex;flex-direction:column;justify-content:space-evenly;gap:6px;font-weight:800;min-height:0">
     {{ fx.column(f, 496) }}
   </div>
-  {% if f.address %}
-  <div style="min-height:46px;background:#fff;border-radius:23px;display:flex;align-items:center;justify-content:center;gap:8px;color:#111;padding:4px 18px">
-    {{ icon('location_on', 24) }}<span data-fit data-min="12" style="font-weight:800;font-size:18px;line-height:1.15;width:430px;height:44px;display:flex;align-items:center;justify-content:center;text-align:center">{{ f.address | nb }}</span>
-  </div>
-  {% endif %}
 </div>
+{# the location on one line, on the box's bottom edge (Nikki, DP2930, 2 Dec 2026) #}
+{% if f.address %}
+<div class="abs" style="left:54px;top:1080px;width:552px;height:40px;display:flex;justify-content:center">
+  <div class="pill" style="max-width:520px;height:40px">{{ icon('location_on', 24) }}<span class="fit" data-fit data-min="14" data-drop=", " style="display:block;font-weight:800;font-size:19px;max-width:456px">{{ f.address }}</span></div>
+</div>
+{% endif %}
 
 <div class="abs" style="left:624px;top:344px;width:402px;height:756px;display:flex;flex-direction:column;gap:14px">
   {% for p in extras %}
@@ -61,7 +62,7 @@
 </div>
 
 {% if f.disclaimer %}
-<div class="abs fit" data-fit data-min="12" style="left:58px;top:1116px;width:964px;height:38px;padding:0 26px;border:2px solid var(--goldline);border-radius:19px;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:19px">{{ f.disclaimer | nb }}</div>
+<div class="abs fit" data-fit data-min="12" style="left:58px;top:1128px;width:964px;height:32px;padding:0 26px;border:2px solid var(--goldline);border-radius:19px;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:19px">{{ f.disclaimer | nb }}</div>
 {% endif %}
 
 <div class="abs box fit" data-fit data-min="30" style="left:54px;top:1168px;width:972px;height:94px;padding:0 36px;border-radius:6px;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:60px">{{ (f.price or 'MAKE US AN OFFER!') | nb }}</div>
@@ -70,15 +71,15 @@
 {# ---------------------------------- AUCTION ---------------------------------- #}
 <div class="abs shield" style="right:56px;top:44px;width:250px;height:272px"><img src="{{ logo('auctioneers-on-light') }}"></div>
 
-<div class="abs" style="left:56px;top:72px;width:690px">
-  <div class="h1 goldtext glow fit" data-fit data-min="34" style="font-size:72px;height:82px">{{ f.headline | nb }}</div>
-  {% if f.subline %}<div class="h2 fit tshadow" data-fit data-min="24" style="font-size:46px;height:56px;margin-top:8px">{{ f.subline | nb }}</div>{% endif %}
-  {% if f.headline2 %}<div class="h1 goldtext glow fit" data-fit data-min="24" style="font-size:46px;height:56px;margin-top:4px">{{ f.headline2 | nb }}</div>{% endif %}
+<div class="abs stack" data-stack style="left:56px;top:66px;width:690px;height:250px;justify-content:center;gap:20px">
+  <div class="h1 hl goldtext glow" data-line data-grow="1.5" data-min="30" style="font-size:72px"><span>{{ f.headline | nb }}</span></div>
+  {% if f.subline %}<div class="h2 hl tshadow" data-line data-min="24" style="font-size:50px"><span>{{ f.subline | nb }}</span></div>{% endif %}
+  {% if f.headline2 %}<div class="h1 hl goldtext glow" data-line data-min="24" style="font-size:50px"><span>{{ f.headline2 | nb }}</span></div>{% endif %}
 </div>
 {% if f.badge %}<div class="abs badge fit" data-fit data-min="22" style="right:40px;top:356px;height:68px;max-width:600px;font-size:40px">{{ f.badge | nb }}</div>{% endif %}
 
 <div class="abs box" style="left:56px;top:444px;width:560px;height:716px;padding:20px 28px 24px;display:flex;flex-direction:column">
-  <div class="goldtext glow" style="font-weight:900;font-size:38px;text-align:center;height:48px">PROPERTY FEATURES:</div>
+  <div class="goldflat" style="font-weight:800;font-size:36px;text-align:center;height:48px;line-height:48px">PROPERTY FEATURES:</div>
   <div style="flex:1;display:flex;flex-direction:column;justify-content:space-evenly;gap:6px;font-weight:800;min-height:0">
     {{ fx.column(f, 504, false) }}
   </div>
