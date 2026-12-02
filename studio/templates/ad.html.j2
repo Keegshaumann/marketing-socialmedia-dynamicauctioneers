@@ -22,7 +22,7 @@
 {% endif %}
 {% endblock %}
 {% block body %}
-{% set bgsrc = aerial if auction else (hero or aerial) %}
+{% set bgsrc = hero or aerial %}
 {% if bgsrc %}<img class="bg bgimg" src="{{ bgsrc }}">{% endif %}
 {% if auction %}<div class="abs" style="left:0;top:330px;width:1080px;height:1020px;background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.55) 18%,rgba(0,0,0,.72) 100%)"></div>{% endif %}
 

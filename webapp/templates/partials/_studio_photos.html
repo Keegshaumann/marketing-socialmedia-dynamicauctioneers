@@ -12,7 +12,7 @@
 {% if photos %}
 <details class="studio-photos__all" {{ 'open' if keep_open or not picks.get('hero') else '' }}>
   <summary>Choose photos</summary>
-  <p class="muted">Hover a photo and choose where it goes. "Pack" adds it to the info pack's photo pages (click again to take it out).</p>
+  <p class="muted">Hover a photo and choose where it goes. "Background" is the ads' background, for sale and auction alike. "Aerial" goes on the info pack's cover, the SAIA banner and the app icon. "Pack" adds it to the info pack's photo pages (click again to take it out).</p>
   <div class="ph-grid">
     {% for ph in photos %}
     {% set in_pack = ph.item_id in picks.get('gallery', []) %}

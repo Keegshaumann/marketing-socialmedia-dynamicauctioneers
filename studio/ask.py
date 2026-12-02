@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS studio_asks (
 CREATE INDEX IF NOT EXISTS studio_asks_ref ON studio_asks (ref, id);
 """
 
-PHOTO_LABELS = {"hero": "Background (for sale)", "aerial": "Background (auction)", "photo1": "Photo 1",
+PHOTO_LABELS = {"hero": "Background (the ads, for sale and auction)", "aerial": "Aerial (info pack cover, SAIA banner, app icon)", "photo1": "Photo 1",
                 "photo2": "Photo 2", "photo3": "Photo 3", "gallery": "Info pack photos"}
 TOO_LONG = 1500       # characters in a request
 

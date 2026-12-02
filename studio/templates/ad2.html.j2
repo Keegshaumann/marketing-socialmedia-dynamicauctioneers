@@ -1,8 +1,8 @@
 {% extends "_canvas.html.j2" %}
 {% import "_features.html.j2" as fx with context %}
 {# The team's other 1080x1350 ad layout, after DP3100, DP3067 and DP3078.1 (Nov 2026): the logo across
-   the top, three heading lines and the sale badge, one big photo (the aerial with its boundary on an
-   auction) with the address on it and a column of three more beside it, the features in two columns,
+   the top, three heading lines and the sale badge, one big photo (the Background, for sale and auction
+   alike since 2 Dec 2026) with the address on it and a column of three more beside it, the features in two columns,
    then the auction line or the price. The top follows Nikki's DP2936 (2 Dec 2026): a slim gold bar,
    then the long logo in its own black band, as big as hers (about 480 px across). #}
 {% block css %}
@@ -21,7 +21,7 @@
 .feat .t{line-height:1.08;display:flex;align-items:center}
 {% endblock %}
 {% block body %}
-{% set main = aerial if auction else (hero or aerial) %}
+{% set main = hero or aerial %}
 {# a flat or cottages: shorter photos, a taller two-column features box #}
 {% set ph = 330 if f.extra_units else 514 %}
 {% set ftop = 404 + ph + 16 %}

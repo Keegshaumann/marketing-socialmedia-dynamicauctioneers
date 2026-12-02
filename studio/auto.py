@@ -274,7 +274,7 @@ def run(db: str, w: Optional[Writer] = None, *, reads: int = 4, dry_run: bool = 
     open_refs = {p.ref: p for p in props}
     wanted = {}
     for p in props:
-        group = needs_ad(p, kits.get(p.folder, {}), today)
+        group = needs_ad(p, kits.get(p.ref, {}), today)
         if group and reads_by_itself(db, p, group, today):
             wanted[p.ref] = (p, group)
     # Files marketed together (DP2956.1 and .2) get one set, from the first of them.
@@ -282,7 +282,7 @@ def run(db: str, w: Optional[Writer] = None, *, reads: int = 4, dry_run: bool = 
         p = wanted[ref][0]
         sibs = catalog.siblings(p)
         if sibs and min(sibs + [ref], key=lambda r: catalog._ref_key(open_refs[r]) if r in open_refs else (0,)) != ref \
-                and catalog.sold_together(p, catalog.items(p), sibs):
+                and catalog.sold_together(p, catalog.folder_items(p), sibs):
             del wanted[ref]
 
     # 0. what each folder holds now, and whether files are still arriving
@@ -330,7 +330,7 @@ def run(db: str, w: Optional[Writer] = None, *, reads: int = 4, dry_run: bool = 
                 state.set_status(db, ref, read_photos_sig=s["photos_sig"])   # her choice stands
             else:
                 jobs.append((_priority(p, "waiting"), "photos", p, "new photos"))
-        elif s.get("status") != "complete" and not kits.get(p.folder, {}).get("infopack") \
+        elif s.get("status") != "complete" and not kits.get(p.ref, {}).get("infopack") \
                 and not prepare.has_details((state.load(db, ref) or {}).get("facts")):
             # read before the pack had its detail sections (25 Nov 2026): those alone
             if not (s.get("read_at") and _ago(s["read_at"]) < RETRY_READ):
