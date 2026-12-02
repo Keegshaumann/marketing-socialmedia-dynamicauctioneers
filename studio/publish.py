@@ -42,7 +42,7 @@ from studio.writer import Writer, WriteError, sha
 log = logging.getLogger("studio.publish")
 
 # Bump when a layout changes so every filed set is made again with it.
-RENDER_VERSION = "12"  # 2 Dec 2026: one background for for-sale and auction ads; portions see only their own photos
+RENDER_VERSION = "13"  # 2 Dec 2026: headings start and end together, clean gold features title, one-line location pill
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS studio_files (
