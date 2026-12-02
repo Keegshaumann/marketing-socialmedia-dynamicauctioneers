@@ -13,8 +13,13 @@ This lays the team's own pieces out the way their landscape logos do:
 - the words: the vector DYNAMIC, AUCTIONEERS and REAL ESTATE from Marketing >
   2. MISC DESIGN FILES > 2. MARKETING & DESIGN ONLY > DYNAMIC REAL ESTATE WEBSITE >
   New Logos > SVG & PSD, copied to studio/assets/logos/src;
-- the spacing: measured off the team's "DA - LANDSCAPE LGO.png" and
-  "P24/DRE - AGENCY LOGO.png" (copies in src/ as official-long-*.png).
+- the spacing: measured off the logo in Nikki's own Canva ad, DP2936 FOR SALE AD 2
+  (src/team-canva-long-realestate.png, cut from that ad). Her ads set the words
+  much bigger beside the dragon than the agency files do ("DA - LANDSCAPE
+  LGO.png", "P24/DRE - AGENCY LOGO.png", copies in src/ as official-long-*.png):
+  the words are 3.1 times the dragon's height wide instead of 2, and DYNAMIC
+  starts near the dragon's top. The 1 Dec 2026 build followed the agency files
+  and the team said the logo was still too small (2 Dec 2026).
 
 Writes studio/assets/logos/long-auctioneers-on-dark.svg and
 long-realestate-on-dark.svg. Needs rsvg-convert (to measure the words) and Pillow.
@@ -39,12 +44,13 @@ SRC = LOGOS / "src"
 # The gold of the second line, left to right, sampled off the team's landscape logo.
 GOLD = ("#ad884b", "#b59154", "#c1a163", "#caad6f", "#d3b87a")
 
-# Measured off the team's landscape logos, in units of the mark's height: the gap
-# between the mark and the words, the width of the words, and where the top of
-# each line sits below the top of the mark.
+# Measured off the logo in the team's Canva ad, in units of the mark's height: the
+# gap between the mark and the words, the width of the words, and where the top of
+# each line sits below the top of the mark. AUCTIONEERS takes REAL ESTATE's place.
+SPACING = "team-canva-long-realestate.png"
 LAYOUT = {
-    "auctioneers": {"word": "AUCTIONEERS.svg", "official": "official-long-auctioneers.png"},
-    "realestate": {"word": "REAL-ESTATE.svg", "official": "official-long-realestate.png"},
+    "auctioneers": {"word": "AUCTIONEERS.svg"},
+    "realestate": {"word": "REAL-ESTATE.svg"},
 }
 
 H = 1000  # the mark's height in the output's own units
@@ -126,7 +132,7 @@ def nested(svg: Path, fill: str, x: float, y: float, width: float, extra_defs: s
 
 def build(kind: str) -> str:
     spec = LAYOUT[kind]
-    m = measure_official(SRC / spec["official"])
+    m = measure_official(SRC / SPACING)
     png, aspect = mark_png()
     mark_w = H * aspect
     x0 = mark_w + m["gap"] * H
@@ -154,7 +160,7 @@ def main() -> None:
     for kind in LAYOUT:
         out = LOGOS / f"long-{kind}-on-dark.svg"
         out.write_text(build(kind))
-        print(out.relative_to(LOGOS.parent.parent.parent), measure_official(SRC / LAYOUT[kind]["official"]))
+        print(out.relative_to(LOGOS.parent.parent.parent), measure_official(SRC / SPACING))
 
 
 if __name__ == "__main__":
