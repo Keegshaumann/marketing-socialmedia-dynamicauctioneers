@@ -446,6 +446,23 @@ def test_a_misspelt_aerial_still_counts():
     assert render.photo_picks({}, photos)["aerial"] == "2"
 
 
+def test_a_set_put_in_test_to_see_is_never_the_teams_or_a_photo():
+    # Keegan, 2 Dec 2026: a remade set filed in DP2930/TestToSee for Nikki to look at. Its ads
+    # must not join the property's photos, nor count as the team's own ads or pack.
+    from studio import catalog, publish
+
+    def item(n, rel):
+        return catalog.Item("d", n, rel.rsplit("/", 1)[-1], "x/" + rel, rel, False, 900_000, 0.0)
+
+    test = [item(str(k), f"TestToSee/DP2930 {n}") for k, n in enumerate(
+        ("FOR SALE AD.png", "FOR SALE AD 2.png", "FOR SALE BOARD.pdf", "FOR SALE INFO PACK.pdf"))]
+    house = item("h", "Media/Photos/house.jpg")
+    assert [p.item_id for p in catalog.photos(test + [house])] == ["h"]
+    assert not any(catalog.kit(test).values())
+    assert not publish.team_has("DP2930 FOR SALE AD.png", test, set())
+    assert not any(catalog.documents(test).values())
+
+
 # --- Claude chooses the photos (studio.photopick) ---------------------------------
 
 def test_her_picks_beat_claudes_which_beat_the_rules(mirror):

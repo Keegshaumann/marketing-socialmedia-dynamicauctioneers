@@ -270,6 +270,8 @@ def _photo_items(all_items: list[Item]) -> list[Item]:
         if top in ("PROOF OF MARKETING", "INSTRUCTION", "CORRESPONDENCE", "INVOICES", "LEADS", "OFFERS",
                    "RATES AND TAXES", "VAT", "QUOTES", "OTP & ROA", "BODY CORPORATE DETAILS"):
             continue
+        if top.replace(" ", "") == "TESTTOSEE":
+            continue        # a set put aside for the team to look at (Keegan, 2 Dec 2026), not photos
         stem = os.path.splitext(i.name)[0].strip()
         if top.startswith("ADVERT") and (_ARTWORK.search(stem) or _BARE_REF.match(stem)) and "IMAGES" not in i.rel.upper():
             continue
