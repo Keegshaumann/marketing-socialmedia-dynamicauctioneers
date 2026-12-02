@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import sqlite3
 from datetime import date, timedelta
 from types import SimpleNamespace
@@ -1871,6 +1872,10 @@ def test_the_long_logo_is_the_teams_own_artwork(mirror):
     for kind in ("auctioneers", "realestate"):
         svg = (render.ASSETS / "logos" / f"long-{kind}-on-dark.svg").read_text()
         assert "<text" not in svg and "<path" in svg        # the words are the team's drawn letters
+        # 2 Dec 2026 ("still not right, spacing and size wise"): the words sit as big beside the
+        # dragon as in Nikki's Canva ad DP2936, 3.1 times its height wide, not the agency file's 2.
+        width, height = map(float, re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg).groups())
+        assert 4.6 < width / height < 4.9, (kind, width / height)
     p = catalog.get("DP9001")
     items = catalog.items(p)
     picks = render.photo_picks({}, catalog.photos(items))

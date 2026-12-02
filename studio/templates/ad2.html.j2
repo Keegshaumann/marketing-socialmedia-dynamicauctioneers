@@ -3,9 +3,11 @@
 {# The team's other 1080x1350 ad layout, after DP3100, DP3067 and DP3078.1 (Nov 2026): the logo across
    the top, three heading lines and the sale badge, one big photo (the aerial with its boundary on an
    auction) with the address on it and a column of three more beside it, the features in two columns,
-   then the auction line or the price. #}
+   then the auction line or the price. The top follows Nikki's DP2936 (2 Dec 2026): a slim gold bar,
+   then the long logo in its own black band, as big as hers (about 480 px across). #}
 {% block css %}
-.topbar{left:0;top:0;width:1080px;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-weight:800;font-size:20px;letter-spacing:.01em}
+.topbar{left:0;top:0;width:1080px;height:36px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-weight:800;font-size:19px;letter-spacing:.01em}
+.logoband{left:0;top:36px;width:1080px;height:136px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#000 0,#000 90%,rgba(0,0,0,0) 100%)}
 .bottombar{left:0;bottom:0;width:1080px;height:74px;display:flex;align-items:center;justify-content:space-between;padding:0 30px;font-weight:800;font-size:25px}
 .bottombar .c{display:flex;align-items:center;gap:14px}
 .bottombar .dot{width:46px;height:46px;border-radius:50%;background:#0b0b0b;color:#e9cf8a;display:flex;align-items:center;justify-content:center}
@@ -21,8 +23,8 @@
 {% block body %}
 {% set main = aerial if auction else (hero or aerial) %}
 {# a flat or cottages: shorter photos, a taller two-column features box #}
-{% set ph = 336 if f.extra_units else 518 %}
-{% set ftop = 400 + ph + 16 %}
+{% set ph = 330 if f.extra_units else 514 %}
+{% set ftop = 404 + ph + 16 %}
 {% if main %}<img class="bg" src="{{ main }}" style="filter:brightness(.32) blur(2px);transform:scale(1.04)">{% endif %}
 
 <div class="abs topbar goldbar">
@@ -30,18 +32,18 @@
   <span>PROPERTY REF: {{ ref }}</span>
 </div>
 
-<div class="abs" style="left:0;top:56px;width:1080px;display:flex;justify-content:center">
-  <img src="{{ long_logo('auctioneers' if auction else 'realestate') }}" style="height:88px">
+<div class="abs logoband">
+  <img src="{{ long_logo('auctioneers' if auction else 'realestate') }}" style="height:100px">
 </div>
 
-<div class="abs rv-head" style="left:54px;top:150px;width:972px;height:240px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start">
-  <div class="h1 goldtext glow fit" data-fit data-min="34" style="font-size:66px;height:74px;width:972px">{{ f.headline | nb }}</div>
-  {% if f.subline %}<div class="h2 fit tshadow" data-fit data-min="24" style="font-size:44px;height:52px;margin-top:2px;width:972px">{{ f.subline | nb }}</div>{% endif %}
-  {% if f.headline2 %}<div class="h1 goldtext glow fit" data-fit data-min="22" style="font-size:38px;height:46px;margin-top:2px;width:972px">{{ f.headline2 | nb }}</div>{% endif %}
-  {% if f.badge %}<div class="badge fit rv-shine" data-fit data-min="20" style="height:52px;max-width:700px;font-size:32px;margin-top:14px;flex:none">{{ f.badge | nb }}</div>{% endif %}
+<div class="abs rv-head" style="left:54px;top:180px;width:972px;height:216px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start">
+  <div class="h1 goldtext glow fit" data-fit data-min="34" style="font-size:60px;height:66px;width:972px">{{ f.headline | nb }}</div>
+  {% if f.subline %}<div class="h2 fit tshadow" data-fit data-min="24" style="font-size:40px;height:46px;margin-top:2px;width:972px">{{ f.subline | nb }}</div>{% endif %}
+  {% if f.headline2 %}<div class="h1 goldtext glow fit" data-fit data-min="22" style="font-size:34px;height:40px;margin-top:2px;width:972px">{{ f.headline2 | nb }}</div>{% endif %}
+  {% if f.badge %}<div class="badge fit rv-shine" data-fit data-min="20" style="height:48px;max-width:700px;font-size:30px;margin-top:10px;flex:none">{{ f.badge | nb }}</div>{% endif %}
 </div>
 
-<div class="abs frame rv-main" style="left:54px;top:400px;width:652px;height:{{ ph }}px">
+<div class="abs frame rv-main" style="left:54px;top:404px;width:652px;height:{{ ph }}px">
   {% if main %}<img src="{{ main }}">{% endif %}
   {% if f.address %}
   <div style="position:absolute;left:18px;right:18px;bottom:16px;min-height:40px;background:#fff;border-radius:20px;display:flex;align-items:center;justify-content:center;gap:8px;color:#111;padding:3px 16px">
@@ -50,7 +52,7 @@
   {% endif %}
 </div>
 
-<div class="abs rv-col" style="left:722px;top:400px;width:304px;height:{{ ph }}px;display:flex;flex-direction:column;gap:12px">
+<div class="abs rv-col" style="left:722px;top:404px;width:304px;height:{{ ph }}px;display:flex;flex-direction:column;gap:12px">
   {% for p in extras %}<div class="frame" style="flex:1"><img src="{{ p }}"></div>{% endfor %}
 </div>
 
